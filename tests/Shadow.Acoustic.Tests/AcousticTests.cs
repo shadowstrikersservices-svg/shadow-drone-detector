@@ -1,0 +1,231 @@
+using Shadow.Acoustic;
+using Xunit;
+
+namespace Shadow.Acoustic.Tests;
+
+public class AcousticTests
+{
+    private readonly AcousticSensor _sensor = new();
+
+    [Fact]
+    public void ProbeIgnoresDirectPathAndReportsEcho()
+    {
+        var pulse = _sensor.CreatePulse();
+        var (mic, loopback, onset) = Recording(pulse, directScale: 0.8f, echoScale: 0.25f);
+
+        var result = _sensor.ProcessProbe(mic, loopback, pulse);
+
+        Assert.True(result.SpeakerPulseIgnored);
+        Assert.True(result.ReturnAcknowledged);
+        Assert.True(result.EchoDetected);
+        Assert.Equal(AcousticMode.Probe, result.Mode);
+        Assert.Equal(mic.Length, result.Residual.Length);
+        Assert.InRange(result.EchoDelayMs!.Value, 39, 41);
+        Assert.InRange(result.RangeMeters!.Value, 6.7, 7.1);
+
+        float expectedPeak = 0;
+        for (int i = 0; i < pulse.Length; i++)
+            expectedPeak = Math.Max(expectedPeak, Math.Abs(pulse[i] * 0.25f));
+        Assert.InRange(result.EchoLevelDbfs!.Value, Dbfs(expectedPeak) - 1.5, Dbfs(expectedPeak) + 0.5);
+
+        int direct = onset + Ms(1);
+        for (int i = 0; i < pulse.Length; i++)
+            Assert.Equal(0f, result.Residual[direct + i]);
+
+        int echo = onset + Ms(40);
+        for (int i = 0; i < pulse.Length; i++)
+            Assert.Equal(pulse[i] * 0.25, result.Residual[echo + i], precision: 4);
+    }
+
+    [Fact]
+    public void ProbeWithNoEchoStillReturnsResidual()
+    {
+        var pulse = _sensor.CreatePulse();
+        var (mic, loopback, _) = Recording(pulse, directScale: 0.8f, echoScale: 0f);
+
+        var result = _sensor.ProcessProbe(mic, loopback, pulse);
+
+        Assert.True(result.SpeakerPulseIgnored);
+        Assert.True(result.ReturnAcknowledged);
+        Assert.False(result.EchoDetected);
+        Assert.Null(result.EchoDelayMs);
+        Assert.Null(result.RangeMeters);
+        Assert.Equal(mic.Length, result.Residual.Length);
+        Assert.All(result.Residual, sample => Assert.Equal(0f, sample));
+    }
+
+    [Fact]
+    public void ListenRemovesDelayedSpeakerAndKeepsTone()
+    {
+        int length = Ms(200);
+        int delay = Ms(10);
+        var loopback = Noise(length, seed: 7);
+        var tone = Tone(length, 440);
+        var mic = new float[length];
+        for (int i = 0; i < length; i++)
+        {
+            mic[i] = tone[i] * 0.15f;
+            if (i >= delay)
+                mic[i] += 0.5f * loopback[i - delay];
+        }
+
+        var result = _sensor.ProcessListen(mic, loopback);
+
+        Assert.True(result.SpeakerPulseIgnored);
+        Assert.True(result.ReturnAcknowledged);
+        Assert.Equal(AcousticMode.Listen, result.Mode);
+        Assert.True(Normalized(result.Residual, Scale(tone, 0.15f)) > 0.9f);
+    }
+
+    [Fact]
+    public void ListenKeepsMicWhenSpeakerDoesNotMatch()
+    {
+        int length = Ms(200);
+        var mic = Tone(length, 440);
+        var loopback = Tone(length, 2000);
+
+        var result = _sensor.ProcessListen(mic, loopback);
+
+        Assert.False(result.SpeakerPulseIgnored);
+        Assert.True(result.ReturnAcknowledged);
+        Assert.Equal(mic, result.Residual);
+    }
+
+    [Fact]
+    public void ListenAcknowledgesSilenceAfterFullSpeakerReject()
+    {
+        var loopback = Noise(Ms(200), seed: 3);
+        var mic = (float[])loopback.Clone();
+
+        var result = _sensor.ProcessListen(mic, loopback);
+
+        Assert.True(result.SpeakerPulseIgnored);
+        Assert.True(result.ReturnAcknowledged);
+        Assert.Equal(mic.Length, result.Residual.Length);
+        Assert.True(Rms(result.Residual) < 1e-4f);
+    }
+
+    [Fact]
+    public async Task SessionReturnsScriptedEchoAndListenFrame()
+    {
+        var pulse = _sensor.CreatePulse();
+        var (mic, loopback, _) = Recording(pulse, directScale: 0.8f, echoScale: 0.25f);
+        var duplex = new ScriptedDuplex(
+            new CapturePair(mic, loopback),
+            [new CapturePair((float[])loopback.Clone(), loopback)]);
+        var session = new AcousticSession(_sensor, duplex);
+
+        var probe = await session.ProbeAsync();
+        Assert.True(probe.EchoDetected);
+        Assert.True(probe.ReturnAcknowledged);
+        Assert.True(probe.SpeakerPulseIgnored);
+
+        var frames = new List<AcousticReturn>();
+        await foreach (var frame in session.ListenAsync())
+            frames.Add(frame);
+
+        var listen = Assert.Single(frames);
+        Assert.True(listen.SpeakerPulseIgnored);
+        Assert.True(listen.ReturnAcknowledged);
+        Assert.True(Rms(listen.Residual) < 1e-4f);
+    }
+
+    private static (float[] Mic, float[] Loopback, int Onset) Recording(float[] pulse, float directScale, float echoScale)
+    {
+        int length = Ms(250);
+        int onset = 1000;
+        var loopback = new float[length];
+        var mic = new float[length];
+        Add(loopback, pulse, onset, 1f);
+        Add(mic, pulse, onset + Ms(1), directScale);
+        if (echoScale != 0)
+            Add(mic, pulse, onset + Ms(40), echoScale);
+        return (mic, loopback, onset);
+    }
+
+    private static void Add(float[] dest, float[] src, int at, float scale)
+    {
+        for (int i = 0; i < src.Length && at + i < dest.Length; i++)
+            dest[at + i] += src[i] * scale;
+    }
+
+    private static float[] Noise(int length, int seed)
+    {
+        var random = new Random(seed);
+        var samples = new float[length];
+        for (int i = 0; i < length; i++)
+            samples[i] = (float)(random.NextDouble() * 2 - 1);
+        return samples;
+    }
+
+    private static float[] Tone(int length, double hz)
+    {
+        var samples = new float[length];
+        for (int i = 0; i < length; i++)
+            samples[i] = (float)Math.Sin(2 * Math.PI * hz * i / AcousticSensor.SampleRate);
+        return samples;
+    }
+
+    private static float[] Scale(float[] samples, float scale)
+    {
+        var output = new float[samples.Length];
+        for (int i = 0; i < samples.Length; i++)
+            output[i] = samples[i] * scale;
+        return output;
+    }
+
+    private static float Normalized(float[] left, float[] right)
+    {
+        double dot = 0;
+        double leftEnergy = 0;
+        double rightEnergy = 0;
+        int count = Math.Min(left.Length, right.Length);
+        for (int i = 0; i < count; i++)
+        {
+            dot += left[i] * right[i];
+            leftEnergy += left[i] * left[i];
+            rightEnergy += right[i] * right[i];
+        }
+
+        return (float)(dot / Math.Sqrt(leftEnergy * rightEnergy));
+    }
+
+    private static float Rms(float[] samples)
+    {
+        double sum = 0;
+        for (int i = 0; i < samples.Length; i++)
+            sum += (double)samples[i] * samples[i];
+        return (float)Math.Sqrt(sum / samples.Length);
+    }
+
+    private static double Dbfs(float peak) => 20 * Math.Log10(peak);
+
+    private static int Ms(int ms) => AcousticSensor.SampleRate * ms / 1000;
+
+    private sealed class ScriptedDuplex : IAcousticDuplex
+    {
+        private readonly CapturePair _probe;
+        private readonly IReadOnlyList<CapturePair> _listen;
+
+        public ScriptedDuplex(CapturePair probe, IReadOnlyList<CapturePair> listen)
+        {
+            _probe = probe;
+            _listen = listen;
+        }
+
+        public Task<CapturePair> ProbeAsync(ReadOnlyMemory<float> pulse, int recordSamples, CancellationToken cancellationToken)
+            => Task.FromResult(_probe);
+
+        public async IAsyncEnumerable<CapturePair> ListenAsync(
+            int frameSamples,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            foreach (var frame in _listen)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return frame;
+                await Task.Yield();
+            }
+        }
+    }
+}
