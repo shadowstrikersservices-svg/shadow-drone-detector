@@ -160,6 +160,10 @@ async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken
 
 #if WINDOWS
         RadarHost.Show(picture);
+        string? route = duplex is WasapiDuplex audio ? audio.RouteLabel : null;
+        RadarLink.Publish(picture, route, RadarHost.PingSpeed, RadarHost.EchoSensitivity);
+#else
+        Shadow.Detector.RadarLink.Publish(picture, null, null, null);
 #endif
     }
 

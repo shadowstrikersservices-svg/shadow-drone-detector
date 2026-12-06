@@ -1,8 +1,14 @@
 # shadow-drone-detector
 
-Passive drone detection for Windows — BLE + Wi-Fi Remote ID, video-link fingerprinting, acoustic hints, A-GPS range/bearing. No SDR.
+One tool. The page at `one/shadow.py` is the Remote ID detector (BLE, Wi-Fi, GPS, acoustic hint, alerts, video links) with the current 5D box on the same screen. Pictures sit beside each detection. Ping speed and echo sensitivity are on that box. Mic gain stays on the jack.
 
-BLE, Wi-Fi Remote ID, video-link fingerprinting, and A-GPS are not in this tree yet. The acoustic sensor is.
+```bash
+python one/shadow.py --demo --no-open
+```
+
+Open http://127.0.0.1:8765/. `--demo` fills the box with labeled synthetic contacts. Without `--demo` it listens for BLE Remote ID, a shared microphone hint, GPS, and a Wi-Fi survey when the machine has one. The Windows exe still runs the shared aux speaker and earphone-mic ping, and it posts that live box to http://127.0.0.1:8765/api/radar while this page is up.
+
+Passive drone detection for Windows — BLE + Wi-Fi Remote ID, video-link fingerprinting, acoustic hints, A-GPS range/bearing. No SDR. The acoustic sensor below is the shared-jack ping.
 
 ## Acoustic sensor
 
@@ -41,12 +47,12 @@ dotnet publish src/Shadow.Detector -c Release -f net8.0 -r linux-x64 --self-cont
 dotnet publish src/Shadow.Detector.Android -c Release -f net8.0-android -r android-arm64
 ```
 
-Download the built apps on the phone or the PC from the `v1.5.0` release:
+Download the built apps on the phone or the PC from the `v1.6.0` release:
 
-- Windows: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.5.0/shadow-detector-win-x64.exe
-- Linux: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.5.0/shadow-detector-linux-x64
+- Windows: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.6.0/shadow-detector-win-x64.exe
+- Linux: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.6.0/shadow-detector-linux-x64
 
-Double-click `shadow-detector-win-x64.exe` to open the radar. It probes on its own. `listen` and `probe` still select the mode. On Linux, `chmod +x shadow-detector-linux-x64` and run `./shadow-detector-linux-x64`. Linux needs PulseAudio, PipeWire, or ALSA.
+Double-click `shadow-detector-win-x64.exe` to open the radar. It probes on its own. The probe is a 25 ms chirp from 1 kHz to 4 kHz. The echo delay is the range, and the echo level at that range is the size. `listen` and `probe` still select the mode. On Linux, `chmod +x shadow-detector-linux-x64` and run `./shadow-detector-linux-x64`. Linux needs PulseAudio, PipeWire, or ALSA.
 
 The phone app needs the microphone permission. The probe chirp is audible and short.
 

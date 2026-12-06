@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow Striker | Drone Detector</title>
+<style>
+  :root{
+    --bg:#06070a; --panel:#0d1016; --panel2:#11151d; --line:#1d2430;
+    --text:#e8eef7; --muted:#8290a4; --dim:#576477;
+    --red:#ff2d55; --red2:#ff6b84; --green:#2dff9a; --cyan:#39d5ff;
+    --amber:#ffbf47; --violet:#a77bff;
+    --glow:0 0 24px rgba(255,45,85,.18);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1200px 500px at 10% -10%, rgba(255,45,85,.10), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(57,213,255,.07), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;
+    min-height:100vh;
+  }
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1500px;margin:0 auto;padding:18px 20px 40px}
+  header.top{
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+    border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px;
+  }
+  .mark{
+    width:52px;height:52px;border-radius:14px;flex:0 0 auto;
+    background:linear-gradient(145deg,#1a1118,#0a0c11);
+    border:1px solid #3a1c26;box-shadow:var(--glow);
+    display:grid;place-items:center;position:relative;overflow:hidden;
+  }
+  .mark:before{
+    content:"";position:absolute;inset:-40%;
+    background:conic-gradient(from 0deg,transparent,rgba(255,45,85,.35),transparent 35%);
+    animation:spin 6s linear infinite;
+  }
+  .mark span{position:relative;font-weight:800;font-size:19px;color:var(--red2);letter-spacing:-1px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .brand{flex:1 1 320px;min-width:260px}
+  .brand .kicker{font-size:10px;letter-spacing:.34em;color:var(--red2);text-transform:uppercase;font-weight:700}
+  .brand h1{margin:2px 0 0;font-size:27px;letter-spacing:.06em;font-weight:800}
+  .brand h1 em{color:var(--red);font-style:normal}
+  .brand .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .live{
+    display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
+    background:var(--panel);border-radius:999px;padding:7px 12px;font-size:12px;color:var(--muted);
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 3px rgba(255,255,255,.03)}
+  .dot.on{background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.8s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  button,.btn{
+    font:inherit;font-size:12px;color:var(--text);background:var(--panel);
+    border:1px solid var(--line);border-radius:9px;padding:8px 12px;cursor:pointer;
+  }
+  button:hover,.btn:hover{border-color:#334052;background:var(--panel2);text-decoration:none}
+  button.danger{border-color:#4a1e29;color:var(--red2)}
+  button.good{border-color:#16452f;color:var(--green)}
+  .banner{
+    display:none;margin:0 0 14px;padding:10px 14px;border-radius:10px;
+    background:rgba(255,191,71,.09);border:1px solid rgba(255,191,71,.35);color:#ffd98a;font-size:12px;
+  }
+  .banner.show{display:block}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+  .stat{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative;overflow:hidden;
+  }
+  .stat .label{font-size:10px;text-transform:uppercase;letter-spacing:.16em;color:var(--muted)}
+  .stat .value{font-size:26px;font-weight:800;line-height:1.2;margin-top:3px;font-variant-numeric:tabular-nums}
+  .stat.closest .value{font-size:22px}
+  .stat.closest{cursor:pointer}
+  .stat.closest:hover{border-color:#334052}
+  .stat .hint{font-size:11px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat.alarm .value{color:var(--red)}
+  .stat.ok .value{color:var(--green)}
+  .stat.info .value{color:var(--cyan)}
+  .stat.warn .value{color:var(--amber)}
+  .stat .corner{position:absolute;right:-8px;top:-10px;font-size:52px;opacity:.05;font-weight:900}
+  .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:14px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px;margin-top:14px}
+  .panel{
+    background:linear-gradient(180deg,rgba(17,21,29,.92),rgba(10,13,18,.92));
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0;
+  }
+  .panel h2{
+    margin:0;padding:12px 15px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--muted);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;
+  }
+  .panel h2 .count{margin-left:auto;color:var(--dim);letter-spacing:0;font-size:11px;text-transform:none}
+  .panel .body{padding:12px 14px}
+  .panel .body.tight{padding:0}
+  .empty{color:var(--dim);text-align:center;padding:26px 10px;font-size:12px}
+  .contact{
+    border-bottom:1px solid var(--line);padding:12px 14px;
+  }
+  .contact:last-child{border-bottom:0}
+  .contact.stale{opacity:.55}
+  .contact .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .id{font-family:Consolas,"Cascadia Mono",monospace;font-size:14px;font-weight:700;color:#fff;word-break:break-all}
+  .tag{
+    font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:999px;
+    border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.02);white-space:nowrap;
+  }
+  .tag.ble{color:var(--cyan);border-color:#17414f}
+  .tag.wifi{color:var(--violet);border-color:#332452}
+  .tag.demo{color:var(--amber);border-color:#4a3a14}
+  .tag.live{color:var(--green);border-color:#16452f}
+  .tag.stale{color:var(--dim)}
+  .tag.high{color:var(--green);border-color:#16452f}
+  .tag.medium{color:var(--amber);border-color:#4a3a14}
+  .tag.low{color:var(--muted)}
+  .kv{display:flex;gap:14px;flex-wrap:wrap;margin-top:7px;color:var(--muted);font-size:12px}
+  .kv b{color:var(--text);font-weight:600}
+  .mono{font-family:Consolas,"Cascadia Mono",monospace}
+  .contact .foot{display:flex;gap:12px;align-items:center;margin-top:8px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+  .sig{height:5px;border-radius:99px;background:#171d27;overflow:hidden;width:120px}
+  .sig i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),var(--green))}
+  .map-link{font-size:11px}
+  .feed{max-height:440px;overflow:auto;scrollbar-width:thin}
+  .feed-item{display:grid;grid-template-columns:64px 54px minmax(0,1fr);gap:8px;padding:8px 12px;border-bottom:1px solid rgba(29,36,48,.6);font-size:12px}
+  .feed-item .t{color:var(--dim);font-variant-numeric:tabular-nums}
+  .feed-item .s{font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+  .feed-item .m{color:#c9d5e5;overflow-wrap:anywhere}
+  .feed-item .m small{display:block;color:var(--dim);font-size:10px;margin-top:1px}
+  .video-item{border-bottom:1px solid var(--line);padding:11px 14px}
+  .video-item:last-child{border-bottom:0}
+  .video-item .vhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .video-item .vname{font-weight:650;color:#fff}
+  .ble-item{border-bottom:1px solid var(--line);padding:10px 14px;border-left:2px solid transparent}
+  .ble-item:last-child{border-bottom:0}
+  .ble-item.clickable:hover{border-left-color:var(--amber)}
+  .ble-item .bhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .ble-item .bname{font-weight:650;color:#fff;overflow-wrap:anywhere}
+  .ble-item.other{opacity:.62}
+  .rf-row{display:grid;grid-template-columns:84px minmax(0,1fr) 46px;gap:9px;align-items:center;padding:4px 0;font-size:11.5px}
+  .rf-row .rf-ch{font-family:Consolas,"Cascadia Mono",monospace;color:var(--muted);white-space:nowrap}
+  .rf-row .rf-ch b{color:var(--text)}
+  .rf-bar{height:9px;border-radius:999px;background:#121822;border:1px solid var(--line);overflow:hidden}
+  .rf-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#39d5ff,#a77bff)}
+  .rf-row.hot .rf-bar i{background:linear-gradient(90deg,var(--amber),var(--red2))}
+  .rf-row .rf-n{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+  .rf-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:8px}
+  .rf-meta b{color:var(--text)}
+  .acoustic-stat{cursor:pointer}
+  .acoustic-stat:hover{border-color:#334052}
+  .video-item .reasons{color:var(--muted);font-size:11px;margin-top:5px}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:rgba(255,255,255,.02)}
+  .log{max-height:260px;overflow:auto;font-size:11.5px;font-family:Consolas,"Cascadia Mono",monospace}
+  .log div{padding:4px 0;border-bottom:1px solid rgba(29,36,48,.5);color:var(--muted)}
+  .log .warn{color:var(--amber)} .log .error{color:var(--red2)} .log .info{color:#aab8ca}
+  .footnote{color:var(--dim);font-size:10.5px;text-align:center;margin-top:22px;line-height:1.7}
+  .toast{
+    position:fixed;right:18px;bottom:18px;background:#151a23;border:1px solid var(--line);
+    color:var(--text);padding:10px 14px;border-radius:10px;font-size:12px;box-shadow:0 10px 40px rgba(0,0,0,.5);
+    opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;max-width:360px
+  }
+  .toast.show{opacity:1;transform:none}
+  .track{width:100%;height:38px;margin-top:6px;opacity:.9}
+  .clickable{cursor:pointer;transition:background .15s}
+  .clickable:hover{background:rgba(57,213,255,.035)}
+  .clickable:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+  .contact.clickable{border-left:2px solid transparent}
+  .contact.clickable:hover{border-left-color:var(--cyan)}
+  .video-item.clickable:hover{border-left-color:var(--violet);border-left:2px solid var(--violet)}
+  .video-item.clickable{border-left:2px solid transparent}
+  .click-hint{font-size:10px;color:var(--dim);letter-spacing:.02em}
+  .meter-row{display:flex;align-items:flex-end;gap:14px;margin-top:10px}
+  .meter-row .meter{flex:1;min-width:0}
+  .meter .mhead{display:flex;justify-content:space-between;gap:10px;font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+  .meter .mhead b{color:var(--text);letter-spacing:0;text-transform:none;font-weight:600}
+  .meter .mbar{position:relative;height:9px;border-radius:999px;background:#121822;border:1px solid var(--line);overflow:hidden}
+  .meter .mbar i{display:block;height:100%;border-radius:999px;transition:width .45s ease}
+  .meter .mnote{font-size:10px;color:var(--dim);margin-top:4px}
+  .mticks{position:relative;height:13px;margin-top:3px}
+  .mticks span{position:absolute;transform:translateX(-50%);font-size:9px;color:var(--dim);white-space:nowrap}
+  .mticks span:first-child{transform:none}
+  .mticks span:last-child{transform:translateX(-100%)}
+  .mini-gauge{flex:0 0 104px;width:104px;opacity:.95}
+  .stat-gauge{width:104px;margin-top:4px}
+  .gauge{display:block;width:100%;height:auto;overflow:visible}
+  .gauge-track{fill:none;stroke:#1b2230;stroke-width:10;stroke-linecap:round}
+  .gauge-fill{fill:none;stroke-width:10;stroke-linecap:round;transition:stroke-dasharray .45s ease}
+  .gauge-needle{stroke:#e8eef7;stroke-width:2;stroke-linecap:round}
+  .gauge-hub{fill:#e8eef7}
+  .gauge-value{fill:#fff;font-size:16px;font-weight:700;font-family:Consolas,"Cascadia Mono",monospace}
+  .gauge-cap{fill:#8290a4;font-size:8.5px;letter-spacing:.16em}
+  .mini-gauge .gauge-value{font-size:15px}
+  .sheet-wrap{position:fixed;inset:0;z-index:60;display:none}
+  .sheet-wrap.show{display:grid;place-items:center}
+  .sheet-backdrop{position:absolute;inset:0;background:rgba(3,5,9,.8);backdrop-filter:blur(5px)}
+  .sheet{position:relative;width:min(1000px,94vw);max-height:90vh;display:grid;grid-template-columns:320px minmax(0,1fr);background:linear-gradient(180deg,#0f141c,#0a0d12);border:1px solid #2a3342;border-radius:16px;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.75),var(--glow)}
+  .sheet-art{position:relative;display:grid;place-items:center;padding:26px 22px;border-right:1px solid var(--line);background:radial-gradient(420px 260px at 50% 35%,rgba(57,213,255,.10),transparent 70%),linear-gradient(180deg,#0b1118,#080b10);color:var(--cyan);overflow:hidden;min-height:340px}
+  .sheet-art:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(57,213,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(57,213,255,.06) 1px,transparent 1px);background-size:24px 24px;mask-image:radial-gradient(circle at 50% 45%,#000 30%,transparent 78%)}
+  .sheet-art svg{position:relative;width:100%;max-height:300px;filter:drop-shadow(0 0 18px rgba(57,213,255,.18))}
+  .sheet-art .art-tag{position:absolute;left:14px;bottom:12px;font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+  .sheet-body{padding:24px 26px 22px;overflow:auto;scrollbar-width:thin}
+  .sheet-kicker{font-size:9.5px;letter-spacing:.26em;text-transform:uppercase;color:var(--red2);font-weight:700}
+  .sheet h3{margin:3px 0 2px;font-size:22px;line-height:1.2;word-break:break-word}
+  .sheet-sub{color:var(--muted);font-size:12px}
+  .sheet-close{position:absolute;top:10px;right:12px;z-index:3;width:34px;height:34px;padding:0;border-radius:50%;font-size:20px;line-height:1;background:#151a23}
+  .sheet-sec{margin-top:15px}
+  .sheet-sec h4{margin:0 0 5px;font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--red2)}
+  .specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 20px}
+  .spec{display:flex;justify-content:space-between;gap:14px;padding:4px 0;border-bottom:1px solid rgba(29,36,48,.6);font-size:12px}
+  .spec span{color:var(--muted);white-space:nowrap}
+  .spec b{font-weight:600;text-align:right;word-break:break-word;font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px}
+  .sheet-meters{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02);display:grid;gap:12px}
+  .sheet-gauge{width:min(220px,100%);margin:0 auto}
+  .sheet-bars{display:grid;gap:12px}
+  .sheet-profile{margin-top:16px;border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:rgba(255,255,255,.02)}
+  .sheet-profile p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.55}
+  .sheet-profile strong{font-size:13px;color:#fff}
+  .sheet-traits .chip{color:var(--cyan);border-color:#17414f}
+  .sheet-traits{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+  .sheet-notes{margin-top:12px;color:var(--dim);font-size:10.5px;line-height:1.55}
+  .sheet-notes p{margin:3px 0}
+  .sheet-foot{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);color:var(--dim);font-size:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  @media(max-width:760px){.sheet{grid-template-columns:1fr;max-height:94vh}.sheet-art{min-height:170px;border-right:0;border-bottom:1px solid var(--line);padding:16px}.sheet-art svg{max-height:150px}.sheet-body{padding:18px}.meter-row{gap:10px}.mini-gauge{flex-basis:88px;width:88px}}
+  @media(max-width:980px){.grid{grid-template-columns:1fr}.brand h1{font-size:22px}}
+  @media(max-width:560px){.wrap{padding:12px}.feed-item{grid-template-columns:52px 44px minmax(0,1fr)}.stat .value{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="mark"><span>SS</span></div>
+    <div class="brand">
+      <div class="kicker">Shadow Striker Services</div>
+      <h1>DRONE <em>DETECTOR</em></h1>
+      <div class="sub">One tool &middot; Remote ID, Wi-Fi, GPS, mic hint, and the current 5D box &middot; receive only</div>
+    </div>
+    <div class="top-actions">
+      <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">connecting</span></div>
+      <button id="alertBtn" onclick="toggleAlerts()">Alerts: off</button>
+      <a class="btn" href="/api/export" download="shadow-drone-export.json">Export</a>
+    </div>
+  </header>
+
+  <div class="banner" id="demoBanner">DEMO MODE &mdash; synthetic contacts are injected for a self-test. No radio data is fabricated as real.</div>
+
+  <section id="boxPanel" style="margin-top:14px;background:#000;border:1px solid #8A8A8A;border-radius:16px;overflow:hidden">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 16px 0;color:#F2F2F2">
+      <h2 style="margin:0;font-size:13px;letter-spacing:.18em">5D BOX <span style="color:#8A8A8A;font-weight:500;letter-spacing:.08em">current radar &middot; matrix turns &middot; pictures beside the hit</span></h2>
+      <span id="boxRoute" style="color:#B8B8B8;font-size:11px">AUX speaker and mic jack stay shared</span>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,360px);gap:8px;padding:8px 12px 14px">
+      <canvas id="box" width="820" height="520" style="width:100%;height:auto;background:#000;border-radius:12px"></canvas>
+      <div>
+        <div id="boxCards" style="display:grid;gap:6px"></div>
+        <div style="margin-top:10px;color:#B8B8B8;font-size:11px">
+          <div>Ping speed <b id="pingLabel" style="color:#fff">3.0 s</b></div>
+          <input id="pingSpeed" type="range" min="0" max="100" value="68" style="width:100%;accent-color:#E10600" oninput="pushBars()">
+          <div style="margin-top:6px">Echo sensitivity <b id="sensLabel" style="color:#fff">mid</b></div>
+          <input id="echoSens" type="range" min="0" max="100" value="55" style="width:100%;accent-color:#E10600" oninput="pushBars()">
+          <div style="color:#8A8A8A;margin-top:4px">Mic gain stays on the jack.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats">
+    <div class="stat alarm"><div class="corner">◎</div><div class="label">Remote ID contacts</div><div class="value" id="sDrones">0</div><div class="hint" id="sDronesHint">none in range</div></div>
+    <div class="stat ok"><div class="corner">◉</div><div class="label">Active now</div><div class="value" id="sActive">0</div><div class="hint">last 45 seconds</div></div>
+    <div class="stat ok closest" onclick="openClosest()" title="Open the closest contact"><div class="corner">◎</div><div class="label">Closest contact</div><div class="value" id="sClosest">—</div><div class="hint" id="sClosestHint">no range yet</div><div class="stat-gauge" id="sClosestGauge"></div></div>
+    <div class="stat info"><div class="corner">▤</div><div class="label">Video candidates</div><div class="value" id="sVideo">0</div><div class="hint" id="sVideoHint">Wi-Fi + local streams</div></div>
+    <div class="stat warn"><div class="corner">⌁</div><div class="label">Remote ID messages</div><div class="value" id="sMsgs">0</div><div class="hint" id="sMsgHint">BLE 0 · Wi-Fi 0</div></div>
+    <div class="stat"><div class="corner">◈</div><div class="label">BLE devices seen</div><div class="value" id="sBle">0</div><div class="hint" id="sBleHint">scanner idle</div></div>
+    <div class="stat warn"><div class="corner">⌁</div><div class="label">Wi-Fi networks</div><div class="value" id="sWifi">0</div><div class="hint" id="sWifiHint">scanner idle</div></div>
+    <div class="stat info acoustic-stat" onclick="openAcoustic()" title="Open the microphone device sheet"><div class="corner">◉</div><div class="label">Acoustic hint</div><div class="value" id="sAcoustic">—</div><div class="hint" id="sAcousticHint">microphone idle</div></div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Airspace contacts <span class="count" id="contactCount">0 contacts</span></h2>
+      <div class="body tight" id="contacts"><div class="empty">No Remote ID broadcasts received yet.<br>Listening for ASTM F3411 on BLE 0xFFFA and Wi-Fi vendor IE FA:0B:BC.</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Remote ID feed <span class="count" id="feedCount">live</span></h2>
+      <div class="body tight"><div class="feed" id="feed"><div class="empty">Waiting for messages&hellip;</div></div></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>Bluetooth LE devices <span class="count" id="bleCount">0</span></h2>
+      <div class="body tight" id="bleList"><div class="empty">No Bluetooth advertisers classified yet.</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Wi-Fi RF activity <span class="count" id="rfCount">0 channels</span></h2>
+      <div class="body" id="rfBody"><div class="empty">Waiting for the first channel scan&hellip;</div></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>Video link candidates <span class="count" id="videoCount">0</span></h2>
+      <div class="body tight" id="video"><div class="empty">No drone video fingerprints or local media streams detected.</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Scanner status &amp; log <span class="count" id="alertState">alerts off</span></h2>
+      <div class="body">
+        <div class="kv" style="margin-top:0">
+          <span>BLE: <b id="bleState">idle</b></span>
+          <span>Wi-Fi: <b id="wifiState">idle</b></span>
+          <span>Monitor: <b id="monState">idle</b></span>
+          <span>SDR: <b id="sdrState">unplugged</b></span>
+          <span>Mic: <b id="acousticState">idle</b></span>
+          <span>Streams: <b id="streamState">idle</b></span>
+          <span>GPS: <b id="gpsState">off</b></span>
+          <span>Own: <b id="ownPos">—</b></span>
+          <span>Uptime: <b id="uptime">0s</b></span>
+        </div>
+        <div class="log" id="log" style="margin-top:10px"><div>Starting&hellip;</div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footnote">
+    SHADOW STRIKER SERVICES &middot; Shadow Drone Detector v1.0.0<br>
+    Passive monitoring only, using the PC's own Wi-Fi, Bluetooth and microphone. No SDR, no transmission, jamming, spoofing, decryption or interference.<br>
+    Remote ID requires the aircraft to broadcast; non-compliant or Remote-ID-off drones are not identified by Remote ID. Analog 5.8 GHz FPV and RC control links are outside the PC radios and are not decoded.
+  </div>
+</div>
+<div class="sheet-wrap" id="sheetWrap" aria-hidden="true">
+  <div class="sheet-backdrop" onclick="closeSheet()"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <button class="sheet-close" id="sheetClose" onclick="closeSheet()" aria-label="Close device sheet">&times;</button>
+    <div class="sheet-art"><div id="sheetArt"></div><div class="art-tag">Shadow Striker &middot; device sheet</div></div>
+    <div class="sheet-body">
+      <div class="sheet-kicker" id="sheetKicker">Device sheet</div>
+      <h3 id="sheetTitle">—</h3>
+      <div class="sheet-sub" id="sheetSub"></div>
+      <div class="chips" id="sheetBadges"></div>
+      <div id="sheetMeters"></div>
+      <div id="sheetSections"></div>
+      <div id="sheetProfile"></div>
+      <div class="sheet-notes" id="sheetNotes"></div>
+      <div class="sheet-foot"><span id="sheetFootAge">Specs are received Remote ID / observed Wi-Fi data.</span><span>Receive only.</span></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let radarState={contacts:[],pingSpeed:0.68,echoSensitivity:0.55,echoDetected:false,echoRangeMeters:null,route:"",sweepMs:3008};
+let barsReady=false;
+function noteRadar(radar){
+  radarState=radar||radarState;
+  const route=$("boxRoute");
+  if(route&&radar&&radar.route)route.textContent=radar.route;
+  if(!barsReady&&radar){
+    barsReady=true;
+    if(radar.pingSpeed!=null)$("pingSpeed").value=Math.round(radar.pingSpeed*100);
+    if(radar.echoSensitivity!=null)$("echoSens").value=Math.round(radar.echoSensitivity*100);
+    labelBars();
+  }
+  paintCards();
+}
+function labelBars(){
+  const speed=Number($("pingSpeed").value)/100;
+  const sens=Number($("echoSens").value)/100;
+  $("pingLabel").textContent=(6-speed*4.4).toFixed(1)+" s";
+  $("sensLabel").textContent=sens<0.4?"tight":sens>0.7?"open":"mid";
+}
+function pushBars(){
+  labelBars();
+  const speed=Number($("pingSpeed").value)/100;
+  const sens=Number($("echoSens").value)/100;
+  radarState.pingSpeed=speed;
+  radarState.echoSensitivity=sens;
+  radarState.sweepMs=Math.round(7000-speed*5400);
+  fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ping_speed:speed,echo_sensitivity:sens})}).catch(()=>{});
+}
+function paintCards(){
+  const el=$("boxCards");
+  if(!el)return;
+  const items=radarState.contacts||[];
+  if(!items.length){el.innerHTML='<div style="color:#8A8A8A;font-size:12px;padding:8px">No detection on the box yet.</div>';return;}
+  el.innerHTML=items.map(item=>{
+    const range=item.range_m!=null?`${item.range_m} m`:"—";
+    const signal=item.signal!=null?`${item.signal} dBm`:"—";
+    return `<div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;background:#000;border:1px solid #8A8A8A;border-radius:10px;padding:4px;color:#fff">
+      <img src="/images/${esc(item.photo||"mavic.jpg")}" alt="" width="96" height="64" style="width:96px;height:64px;object-fit:cover;background:#111">
+      <div style="font-size:11px;line-height:1.35">
+        <div style="color:#E10600;letter-spacing:.08em;text-transform:uppercase">${esc(item.word||"drone")}</div>
+        <div>${esc(item.ssid||"—")}</div>
+        <div style="color:#B8B8B8">${esc(item.bssid||"—")}</div>
+        <div style="color:#F2F2F2">${esc(signal)} · ${esc(range)} · ${esc(item.domain||"")}</div>
+        <div style="color:#8A8A8A">${esc(item.reading||"")} ${item.pinned?"pinned":"radio"} · ${esc(item.why||"")}</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+function drawBox(now){
+  const canvas=$("box");
+  if(!canvas)return;
+  const ctx=canvas.getContext("2d");
+  const w=canvas.width,h=canvas.height;
+  ctx.fillStyle="#000";
+  ctx.fillRect(0,0,w,h);
+  const turn=(now%16000)/16000*Math.PI*2;
+  const scale=168;
+  const ox=w*0.46, oy=250;
+  function project(x,y,z){
+    const dx=x-0.5, dy=y-0.5;
+    const xr=0.5+dx*Math.cos(turn)-dy*Math.sin(turn);
+    const yr=0.5+dx*Math.sin(turn)+dy*Math.cos(turn);
+    return [ox+(xr-yr)*0.8660254*scale, oy+(xr+yr)*0.5*scale-z*scale];
+  }
+  function line(a,b,color,width){
+    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width||1;
+    ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  }
+  ctx.font="11px Consolas,monospace";
+  for(let i=0;i<=11;i++){
+    const t=i/11;
+    line(project(t,0,0),project(t,1,0), i%2?"#3a3a3a":"#8A8A8A", 1);
+    line(project(0,t,0),project(1,t,0), i%2?"#3a3a3a":"#8A8A8A", 1);
+    if(i%2===0||i===11){
+      const p=project(t,0,0);
+      ctx.fillStyle="#B8B8B8";
+      ctx.fillText((i/10).toFixed(1), p[0]-10, p[1]+14);
+    }
+    if(i%2===0){
+      line(project(t,0,0),project(t,0,1),"#3a3a3a",1);
+      line(project(0,t,0),project(0,t,1),"#3a3a3a",1);
+      line(project(t,1,0),project(t,1,1),"#3a3a3a",1);
+      line(project(1,t,0),project(1,t,1),"#3a3a3a",1);
+      line(project(t,0,1),project(t,1,1),"#2a2a2a",1);
+      line(project(0,t,1),project(1,t,1),"#2a2a2a",1);
+    }
+  }
+  [[0.16,"SEA"],[0.5,"GROUND"],[0.84,"AIR"]].forEach(([z,label])=>{
+    line(project(0,0,z),project(1,0,z),"#8A8A8A",1);
+    const p=project(0,0,z);
+    ctx.fillStyle="#F2F2F2";
+    ctx.fillText(label, p[0]-46, p[1]);
+  });
+  line(project(0.28,0.28,0.28),project(0.72,0.28,0.28),"#E10600",1.4);
+  line(project(0.72,0.28,0.28),project(0.72,0.72,0.28),"#E10600",1.4);
+  line(project(0.72,0.72,0.28),project(0.28,0.72,0.28),"#E10600",1.4);
+  line(project(0.28,0.72,0.28),project(0.28,0.28,0.28),"#E10600",1.4);
+  const wlabel=project(0.72,0.5,0.28);
+  ctx.fillStyle="#E10600";
+  ctx.fillText("W", wlabel[0]+6, wlabel[1]);
+  if(radarState.echoDetected && radarState.echoRangeMeters!=null){
+    const radius=Math.max(0.05, Math.min(0.5, Number(radarState.echoRangeMeters)/257.25));
+    ctx.beginPath();
+    for(let i=0;i<=48;i++){
+      const a=i/48*Math.PI*2;
+      const p=project(0.5+Math.cos(a)*radius, 0.5+Math.sin(a)*radius, 0);
+      if(i===0)ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);
+    }
+    ctx.strokeStyle="#E10600";ctx.lineWidth=1.6;ctx.stroke();
+  }
+  const sweep=(now% (radarState.sweepMs||3008))/(radarState.sweepMs||3008)*Math.PI*2;
+  const rim=project(0.5+Math.cos(sweep)*0.5, 0.5+Math.sin(sweep)*0.5, 0);
+  const top=project(0.5+Math.cos(sweep)*0.5, 0.5+Math.sin(sweep)*0.5, 1);
+  const crown=project(0.5,0.5,1);
+  const mid=project(0.5,0.5,0);
+  line(mid,rim,"#E10600",1.2);
+  line(rim,top,"#E10600",1.2);
+  line(top,crown,"#E10600",1.2);
+  ctx.fillStyle="#F2F2F2";
+  ctx.fillText("V", top[0]+4, top[1]);
+  (radarState.contacts||[]).forEach(item=>{
+    const p=project(item.x??0.5, item.y??0.5, item.z??0.84);
+    ctx.beginPath();ctx.fillStyle="#E10600";ctx.arc(p[0],p[1],4.5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#B8B8B8";ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(w-8,p[1]);ctx.stroke();
+  });
+  ctx.fillStyle="#F2F2F2";
+  ctx.font="16px Consolas,monospace";
+  ctx.fillText("5D BOX", 16, 28);
+  ctx.font="11px Consolas,monospace";
+  ctx.fillStyle="#8A8A8A";
+  ctx.fillText("X Y decimal grid   Z sea / ground / air   W reading   V turn", 16, h-16);
+  requestAnimationFrame(drawBox);
+}
+requestAnimationFrame(drawBox);
+
+const $=id=>document.getElementById(id);
+let lastState=null, toastTimer=null;
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
+function ago(iso){if(!iso)return "never";const s=Math.max(0,(Date.now()-new Date(iso).getTime())/1000);if(s<5)return "just now";if(s<60)return Math.round(s)+"s ago";if(s<3600)return Math.round(s/60)+"m ago";return Math.round(s/3600)+"h ago";}
+function dur(sec){sec=Math.max(0,Math.round(sec||0));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?`${h}h ${m}m`:m?`${m}m ${s}s`:`${s}s`;}
+function sigPct(rssi){if(rssi==null)return 0;return Math.max(4,Math.min(100,Math.round((rssi+100)*100/70)));}
+function mapLink(lat,lon){if(lat==null||lon==null)return "";return `<a class="map-link" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}">map ↗</a>`;}
+function tag(text,cls){return `<span class="tag ${cls||""}">${esc(text)}</span>`;}
+function trackSvg(track){
+  if(!track||track.length<2)return "";
+  const pts=track.filter(p=>p.lat!=null&&p.lon!=null);
+  if(pts.length<2)return "";
+  let minLat=Math.min(...pts.map(p=>p.lat)),maxLat=Math.max(...pts.map(p=>p.lat));
+  let minLon=Math.min(...pts.map(p=>p.lon)),maxLon=Math.max(...pts.map(p=>p.lon));
+  const spanLat=Math.max(maxLat-minLat,1e-6),spanLon=Math.max(maxLon-minLon,1e-6);
+  const path=pts.map((p,i)=>{
+    const x=8+(p.lon-minLon)/spanLon*584;
+    const y=30-(p.lat-minLat)/spanLat*22;
+    return `${i?"L":"M"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `<svg class="track" viewBox="0 0 600 38" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="#39d5ff" stroke-width="1.6" opacity=".8"/></svg>`;
+}
+/* ---------- inline device illustrations (offline, no image assets) ---------- */
+const ART={
+multirotor:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M112 78 66 52M128 78l46-26M112 84l-46 26M128 84l46 26" opacity=".85"/>
+  <ellipse cx="62" cy="49" rx="30" ry="6.5" opacity=".6"/>
+  <ellipse cx="178" cy="49" rx="30" ry="6.5" opacity=".6"/>
+  <ellipse cx="62" cy="111" rx="30" ry="6.5" opacity=".6"/>
+  <ellipse cx="178" cy="111" rx="30" ry="6.5" opacity=".6"/>
+  <circle cx="62" cy="49" r="4" fill="currentColor"/><circle cx="178" cy="49" r="4" fill="currentColor"/>
+  <circle cx="62" cy="111" r="4" fill="currentColor"/><circle cx="178" cy="111" r="4" fill="currentColor"/>
+  <rect x="102" y="72" width="36" height="18" rx="7" fill="#0b1118"/>
+  <circle cx="120" cy="98" r="8"/>
+  <circle cx="120" cy="98" r="3" fill="currentColor"/>
+  <path d="M92 84 78 96M148 84l14 12M98 90v12M142 90v12" opacity=".7"/>
+</g>`,
+aeroplane:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 18c6 10 8 24 8 40v54c0 10-4 18-8 24-4-6-8-14-8-24V58c0-16 2-30 8-40Z" fill="#0b1118"/>
+  <path d="M112 66 34 96l-4 10 82-16M128 66l78 30 4 10-82-16"/>
+  <path d="M112 118 84 132l-2 8 30-8M128 118l28 14 2 8-30-8"/>
+  <path d="M120 18v-4" opacity=".7"/>
+  <circle cx="120" cy="96" r="3" fill="currentColor" opacity=".8"/>
+</g>`,
+gyroplane:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M48 96c8-12 24-18 48-20l48-4c18-1 32 4 40 12-10 10-24 14-44 15l-54 5c-20 1-31-1-38-8Z" fill="#0b1118"/>
+  <path d="M84 76h72" stroke-width="1.6" opacity=".5"/>
+  <path d="M120 76V56"/><path d="M58 52h124" stroke-width="3"/>
+  <circle cx="120" cy="56" r="4" fill="currentColor"/>
+  <path d="M186 84v-14l10-2v14" /><circle cx="191" cy="92" r="6"/>
+  <path d="M96 104l-10 16M140 102l8 16"/><circle cx="82" cy="122" r="7"/><circle cx="152" cy="120" r="7"/>
+  <path d="M60 92h26" opacity=".6"/>
+</g>`,
+hybrid:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 46v66"/><path d="M28 80h184" stroke-width="3"/>
+  <path d="M104 70 62 56M136 70l42-14M104 92l-42 14M136 92l42 14" opacity=".85"/>
+  <ellipse cx="58" cy="53" rx="24" ry="5.5" opacity=".6"/><ellipse cx="182" cy="53" rx="24" ry="5.5" opacity=".6"/>
+  <ellipse cx="58" cy="109" rx="24" ry="5.5" opacity=".6"/><ellipse cx="182" cy="109" rx="24" ry="5.5" opacity=".6"/>
+  <circle cx="58" cy="53" r="3.5" fill="currentColor"/><circle cx="182" cy="53" r="3.5" fill="currentColor"/>
+  <circle cx="58" cy="109" r="3.5" fill="currentColor"/><circle cx="182" cy="109" r="3.5" fill="currentColor"/>
+  <rect x="104" y="70" width="32" height="18" rx="6" fill="#0b1118"/><circle cx="120" cy="98" r="6"/>
+  <path d="M120 50v-6" opacity=".7"/>
+</g>`,
+ornithopter:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 64c10 0 16 8 16 20s-6 22-16 26c-10-4-16-14-16-26s6-20 16-20Z" fill="#0b1118"/>
+  <path d="M104 76C82 50 52 42 24 52c14 2 24 8 30 16-10-2-18 0-24 6 16-2 26 2 34 10"/>
+  <path d="M136 76c22-26 52-34 80-24-14 2-24 8-30 16 10-2 18 0 24 6-16-2-26 2-34 10"/>
+  <path d="M112 110l-12 20M128 110l12 20" opacity=".7"/>
+  <circle cx="120" cy="66" r="3" fill="currentColor"/>
+</g>`,
+glider:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 26v104" /><path d="M120 26c4 6 5 14 5 24l-5 10-5-10c0-10 1-18 5-24Z" fill="#0b1118"/>
+  <path d="M30 74c34-10 62-14 90-12 28-2 56 2 90 12-32 8-60 12-90 10-30 2-58-2-90-10Z" fill="#0b1118"/>
+  <path d="M84 118h72"/><path d="M120 118v12"/><path d="M114 130h12"/>
+  <circle cx="120" cy="86" r="3" fill="currentColor" opacity=".7"/>
+</g>`,
+kite:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 22 178 74 120 130 62 74Z" fill="#0b1118"/>
+  <path d="M120 22v108M62 74h116" opacity=".55"/>
+  <path d="M120 130c-4 10-12 14-22 16M98 146c8 4 10 10 8 16" opacity=".8"/>
+  <path d="M120 74 44 142" stroke-dasharray="4 5" opacity=".6"/>
+</g>`,
+balloon:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 18c30 0 48 22 48 46 0 20-14 32-26 42h-44c-12-10-26-22-26-42 0-24 18-46 48-46Z" fill="#0b1118"/>
+  <path d="M120 18v88M94 28c-10 14-14 26-14 40 0 14 8 26 14 38M146 28c10 14 14 26 14 40 0 14-8 26-14 38" opacity=".5"/>
+  <path d="M102 106l-6 16M138 106l6 16"/>
+  <rect x="106" y="122" width="28" height="18" rx="4" fill="#0b1118"/>
+  <path d="M112 130h16" opacity=".6"/>
+</g>`,
+airship:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <ellipse cx="118" cy="66" rx="80" ry="30" fill="#0b1118"/>
+  <path d="M92 90h56l8 16H84Z" fill="#0b1118"/>
+  <path d="M190 54l22-16v56l-22-16M190 66h-6" opacity=".8"/>
+  <path d="M56 52c-8-12-8-22 2-28M56 80c-8 12-8 22 2 28" opacity=".7"/>
+  <circle cx="120" cy="66" r="3" fill="currentColor" opacity=".7"/>
+</g>`,
+parachute:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M42 72c0-34 34-50 78-50s78 16 78 50c-12-8-24-8-34 0-10-8-22-8-32 0-10-8-22-8-32 0-10-8-22-8-32 0-10-8-22-8-26 0Z" fill="#0b1118"/>
+  <path d="M60 74 106 118M98 62l18 56M142 62l-16 56M180 74l-44 44" opacity=".7"/>
+  <rect x="104" y="118" width="32" height="20" rx="4" fill="#0b1118"/><path d="M110 128h20" opacity=".6"/>
+</g>`,
+rocket:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M120 16c12 14 16 34 16 56v34h-32V72c0-22 4-42 16-56Z" fill="#0b1118"/>
+  <circle cx="120" cy="62" r="9"/><circle cx="120" cy="62" r="3" fill="currentColor"/>
+  <path d="M104 92 84 118v14l20-12M136 92l20 26v14l-20-12"/>
+  <path d="M112 106h16" opacity=".6"/>
+  <path d="M120 118c6 8 6 18 0 28-6-10-6-20 0-28Z" opacity=".7"/>
+</g>`,
+tethered:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M116 52 84 36M124 52l32-16M116 58l-32 16M124 58l32 16" opacity=".85"/>
+  <ellipse cx="80" cy="34" rx="18" ry="4" opacity=".6"/><ellipse cx="160" cy="34" rx="18" ry="4" opacity=".6"/>
+  <ellipse cx="80" cy="74" rx="18" ry="4" opacity=".6"/><ellipse cx="160" cy="74" rx="18" ry="4" opacity=".6"/>
+  <rect x="108" y="48" width="24" height="13" rx="5" fill="#0b1118"/>
+  <path d="M120 61v34" stroke-dasharray="4 4"/>
+  <rect x="98" y="95" width="44" height="30" rx="5" fill="#0b1118"/>
+  <path d="M108 105h24M108 112h16" opacity=".55"/>
+  <path d="M120 125v10M106 135h28" opacity=".7"/>
+</g>`,
+ground:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <rect x="58" y="82" width="100" height="34" rx="6" fill="#0b1118"/>
+  <path d="M74 82V70h22v12M118 82V62h26v20"/>
+  <path d="M140 62V40"/><circle cx="140" cy="36" r="4"/>
+  <circle cx="78" cy="122" r="9"/><circle cx="138" cy="122" r="9"/>
+  <path d="M96 122h24" opacity=".6"/>
+  <path d="M160 52c8-8 8-20 0-28M168 58c14-14 14-34 0-48" opacity=".45"/>
+</g>`,
+other:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 6" stroke-linejoin="round" opacity=".9">
+  <path d="M112 78 66 52M128 78l46-26M112 84l-46 26M128 84l46 26"/>
+  <ellipse cx="62" cy="49" rx="30" ry="6.5"/><ellipse cx="178" cy="49" rx="30" ry="6.5"/>
+  <ellipse cx="62" cy="111" rx="30" ry="6.5"/><ellipse cx="178" cy="111" rx="30" ry="6.5"/>
+  <rect x="102" y="72" width="36" height="18" rx="7"/>
+</g><text x="120" y="92" text-anchor="middle" font-size="26" font-weight="700" fill="currentColor" stroke="none">?</text>`,
+unknown:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 6" stroke-linejoin="round" opacity=".9">
+  <circle cx="120" cy="76" r="46"/>
+</g><text x="120" y="90" text-anchor="middle" font-size="40" font-weight="700" fill="currentColor" stroke="none">?</text><path d="M74 120h92" stroke="currentColor" stroke-width="2" stroke-dasharray="4 6" opacity=".5"/>`,
+beacon:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <rect x="90" y="86" width="60" height="34" rx="7" fill="#0b1118"/>
+  <path d="M104 86V72h32v14M120 72V52"/>
+  <circle cx="120" cy="48" r="5" fill="currentColor"/>
+  <path d="M96 60c-12-12-12-30 0-42M144 60c12-12 12-30 0-42" opacity=".7"/>
+  <path d="M80 72c-20-20-20-48 0-68M160 72c20-20 20-48 0-68" opacity=".35"/>
+  <path d="M102 96h14M102 104h26" opacity=".55"/>
+</g>`,
+controller:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <rect x="52" y="78" width="136" height="50" rx="16" fill="#0b1118"/>
+  <path d="M84 92v22M73 103h22" />
+  <circle cx="154" cy="96" r="6"/><circle cx="170" cy="112" r="6"/>
+  <path d="M64 78V70h16v8M160 78V66h16v12"/>
+  <path d="M168 66 186 30M186 30l10-8" opacity=".8"/>
+  <circle cx="196" cy="22" r="4" fill="currentColor"/>
+  <path d="M78 128h84" opacity=".4"/>
+</g>`,
+goggle:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <path d="M52 66h136v42c0 12-8 20-20 20H72c-12 0-20-8-20-20Z" fill="#0b1118"/>
+  <rect x="68" y="76" width="46" height="30" rx="7"/>
+  <rect x="126" y="76" width="46" height="30" rx="7"/>
+  <path d="M120 66v-8M96 56h48M120 48V34"/>
+  <path d="M104 36c-6-8-6-16 0-24M136 36c6-8 6-16 0-24" opacity=".5"/>
+  <path d="M72 128h96" opacity=".4"/>
+</g>`,
+bluetooth:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <circle cx="120" cy="80" r="52" opacity=".35"/>
+  <path d="M120 40v80M120 40l26 22-52 40M120 120l26-22-52-40" stroke-width="3"/>
+  <path d="M76 58c-14 12-14 32 0 44M164 58c14 12 14 32 0 44" opacity=".45"/>
+</g>`,
+acoustic:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <rect x="102" y="34" width="36" height="58" rx="18" fill="#0b1118"/>
+  <path d="M120 92v16M102 110h36"/>
+  <path d="M64 74c0-18 10-30 10-30M52 80c0-28 16-44 16-44M176 74c0-18-10-30-10-30M188 80c0-28-16-44-16-44" opacity=".65"/>
+  <path d="M76 128c8-10 16-10 24 0s16 10 24 0 16-10 24 0 16 10 24 0" opacity=".8"/>
+  <path d="M76 140c8-8 16-8 24 0s16 8 24 0 16-8 24 0 16 8 24 0" opacity=".4"/>
+</g>`,
+camera:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <rect x="54" y="62" width="104" height="46" rx="12" fill="#0b1118"/>
+  <circle cx="158" cy="85" r="20" fill="#0b1118"/><circle cx="158" cy="85" r="11"/><circle cx="158" cy="85" r="4" fill="currentColor"/>
+  <path d="M80 62V48h30v14M70 108v14h72v-14"/>
+  <path d="M76 128h60" opacity=".6"/>
+  <path d="M184 52c8-8 8-20 0-28M192 58c14-14 14-34 0-48" opacity=".5"/>
+  <circle cx="78" cy="72" r="2.5" fill="currentColor"/>
+</g>`,
+stream:`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  <rect x="42" y="42" width="156" height="94" rx="10" fill="#0b1118"/>
+  <path d="M112 70l30 19-30 19Z"/>
+  <path d="M104 136h32M120 136v12M96 148h48" opacity=".7"/>
+  <path d="M204 58c7 7 7 18 0 25M212 50c12 12 12 30 0 42" opacity=".45"/>
+</g>`};
+
+/* ---------- gauges and meters ---------- */
+const TONE={good:"#2dff9a",warn:"#ffbf47",bad:"#ff2d55",info:"#39d5ff",none:"#576477"};
+function pctOf(v){return v==null?0:Math.max(0,Math.min(100,Number(v)));}
+function gaugeSvg(g){
+  if(!g||g.pct==null)return "";
+  const pct=pctOf(g.pct), len=Math.PI*42, tone=TONE[g.tone]||TONE.none;
+  const rad=(180-pct*1.8)*Math.PI/180;
+  const nx=(52+Math.cos(rad)*30).toFixed(1), ny=(52-Math.sin(rad)*30).toFixed(1);
+  return `<svg class="gauge" viewBox="0 0 104 80" role="img" aria-label="${esc((g.caption||"")+" "+(g.value||""))}">
+    <path class="gauge-track" d="M10 52A42 42 0 0 1 94 52"/>
+    <path class="gauge-fill" d="M10 52A42 42 0 0 1 94 52" stroke="${tone}" stroke-dasharray="${(len*pct/100).toFixed(1)} ${len.toFixed(1)}"/>
+    <line class="gauge-needle" x1="52" y1="52" x2="${nx}" y2="${ny}"/>
+    <circle class="gauge-hub" cx="52" cy="52" r="2.6"/>
+    <text class="gauge-value" x="52" y="69" text-anchor="middle">${esc(g.value||"—")}</text>
+    <text class="gauge-cap" x="52" y="78" text-anchor="middle">${esc(g.caption||"")}</text>
+  </svg>`;
+}
+function meterBody(label,value,pct,tone,note,ticks){
+  const width=pct==null?0:pctOf(pct);
+  return `<div class="mhead"><span>${esc(label)}</span><b>${esc(value||"—")}</b></div>
+    <div class="mbar"><i style="width:${width}%;background:${TONE[tone]||TONE.none}"></i></div>
+    ${ticks?`<div class="mticks">${ticks.map(t=>`<span style="left:${pctOf(t.pct)}%">${esc(t.label)}</span>`).join("")}</div>`:""}
+    ${note?`<div class="mnote">${esc(note)}</div>`:""}`;
+}
+function meterWrap(label,value,pct,tone,note,ticks){
+  return `<div class="meter">${meterBody(label,value,pct,tone,note,ticks)}</div>`;
+}
+function contactMeters(m){
+  if(!m)return "";
+  const hasBar=m.proximity&&m.proximity.pct!=null;
+  if(!m.gauge&&!hasBar)return "";
+  const ticks=m.range&&m.range.available?m.range.ticks:null;
+  const bar=hasBar
+    ?meterBody("Proximity",m.proximity.label,m.proximity.pct,m.proximity.tone,m.proximity.detail,ticks)
+    :meterBody("Signal",m.signal&&m.signal.dbm!=null?m.signal.dbm+" dBm":"",m.signal?m.signal.pct:null,m.signal?m.signal.tone:"none",m.signal?m.signal.label:"");
+  return `<div class="meter-row">${m.gauge?`<div class="mini-gauge">${gaugeSvg(m.gauge)}</div>`:""}<div class="meter">${bar}</div></div>`;
+}
+function sheetMeters(m){
+  if(!m)return "";
+  const bars=[];
+  if(m.proximity&&m.proximity.pct!=null){
+    bars.push(meterWrap("Proximity",m.proximity.label,m.proximity.pct,m.proximity.tone,m.proximity.detail,
+      m.range&&m.range.available?m.range.ticks:null));
+  }
+  if(m.signal&&m.signal.pct!=null){
+    bars.push(meterWrap("Signal",m.signal.dbm!=null?m.signal.dbm+" dBm":"",m.signal.pct,m.signal.tone,m.signal.label));
+  }
+  if(m.elevation){
+    bars.push(meterWrap("Elevation angle",m.elevation.deg+"°",m.elevation.pct,"info","-90° below horizon · +90° overhead"));
+  }
+  return `<div class="sheet-meters">${m.gauge?`<div class="sheet-gauge">${gaugeSvg(m.gauge)}</div>`:""}<div class="sheet-bars">${bars.join("")}</div></div>`;
+}
+
+/* ---------- device sheet ---------- */
+let droneCache=[], videoCache=[], bleCache=[], acousticCache=null, sheetRef=null;
+function itemKey(kind,item){return kind==="drone"?(item.id||item.uas_id):kind==="ble"?(item.address):item.key;}
+function cardKey(ev,kind,i){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openSheetAt(kind,i);}}
+function openClosest(){
+  const c=(lastState&&lastState.stats&&lastState.stats.closest_id)||null;
+  if(!c)return toast("No ranged contact yet");
+  const i=droneCache.findIndex(d=>itemKey("drone",d)===c||d.uas_id===c);
+  if(i>=0)openSheetAt("drone",i);
+}
+function openAcoustic(){
+  if(!acousticCache||!acousticCache.profile)return toast("Microphone is not reporting yet");
+  sheetRef={kind:"acoustic",key:"sensor"};
+  renderSheet(acousticCache.profile,"acoustic");
+  $("sheetWrap").classList.add("show");
+  $("sheetWrap").setAttribute("aria-hidden","false");
+  document.body.style.overflow="hidden";
+  $("sheetClose").focus({preventScroll:true});
+}
+function openSheetAt(kind,i){
+  const list=kind==="drone"?droneCache:kind==="ble"?bleCache:videoCache;
+  const item=list[i];
+  if(!item||!item.profile)return;
+  sheetRef={kind,key:itemKey(kind,item)};
+  renderSheet(item.profile,kind);
+  $("sheetWrap").classList.add("show");
+  $("sheetWrap").setAttribute("aria-hidden","false");
+  document.body.style.overflow="hidden";
+  $("sheetClose").focus({preventScroll:true});
+}
+function closeSheet(){
+  $("sheetWrap").classList.remove("show");
+  $("sheetWrap").setAttribute("aria-hidden","true");
+  document.body.style.overflow="";
+  sheetRef=null;
+}
+function renderSheet(p,kind){
+  const kick={drone:"Airspace contact",video:"Video candidate",ble:"Bluetooth device",acoustic:"Acoustic sensor"}[kind]||"Device";
+  $("sheetKicker").textContent=kick+" · device sheet";
+  $("sheetArt").innerHTML=`<svg viewBox="0 0 240 160" aria-hidden="true">${ART[p.art]||ART.unknown}</svg>`;
+  $("sheetTitle").textContent=p.title||"Unknown device";
+  $("sheetSub").textContent=p.subtitle||"";
+  $("sheetBadges").innerHTML=(p.badges||[]).map(b=>`<span class="chip">${esc(b)}</span>`).join("");
+  $("sheetMeters").innerHTML=sheetMeters(p.meters);
+  $("sheetSections").innerHTML=(p.sections||[]).map(s=>
+    `<div class="sheet-sec"><h4>${esc(s.title)}</h4><div class="specs">${
+      s.rows.map(r=>`<div class="spec"><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join("")
+    }</div></div>`).join("");
+  const prof=p.profile||{};
+  $("sheetProfile").innerHTML=prof.name?`<div class="sheet-profile">
+    <div class="sheet-kicker" style="color:var(--muted)">Class context · not a measurement</div>
+    <strong>${esc(prof.name)}</strong>${prof.category?` <span class="chip">${esc(prof.category)}</span>`:""}
+    <p>${esc(prof.summary||"")}</p>
+    ${prof.traits&&prof.traits.length?`<div class="sheet-traits">${prof.traits.map(t=>`<span class="chip">${esc(t)}</span>`).join("")}</div>`:""}
+  </div>`:"";
+  $("sheetNotes").innerHTML=(p.notes||[]).map(n=>`<p>${esc(n)}</p>`).join("");
+  if(sheetRef){
+    const list=sheetRef.kind==="drone"?droneCache:videoCache;
+    const match=list.find(x=>itemKey(sheetRef.kind,x)===sheetRef.key);
+    $("sheetFootAge").textContent=match?`last seen ${ago(match.last_seen)}`:"source no longer in range";
+  }
+}
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("sheetWrap").classList.contains("show"))closeSheet();});
+
+function renderContacts(drones){
+  droneCache=drones;
+  const el=$("contacts");
+  if(!drones.length){el.innerHTML='<div class="empty">No Remote ID broadcasts received yet.<br>Listening for ASTM F3411 on BLE 0xFFFA and Wi-Fi vendor IE FA:0B:BC.</div>';return;}
+  el.innerHTML=drones.map((d,i)=>{
+    const loc=d.location||{}, sys=d.system||{};
+    const srcs=Object.keys(d.sources||{});
+    const srcTags=srcs.map(s=>tag(s,s==="BLE"?"ble":"wifi")).join(" ");
+    const live=d.active?tag("live","live"):tag("stale","stale");
+    const rssi=Object.values(d.sources||{}).map(s=>s.rssi).find(v=>v!=null);
+    const ident=d.uas_id||d.id;
+    const pos=(loc.latitude!=null&&loc.longitude!=null)?`${Number(loc.latitude).toFixed(6)}, ${Number(loc.longitude).toFixed(6)}`:"position unknown";
+    const alt=loc.altitude_geo_m!=null?`${loc.altitude_geo_m} m`:"—";
+    const spd=loc.speed_horizontal_mps!=null?`${loc.speed_horizontal_mps} m/s`:"—";
+    const status=loc.status_name||"status unknown";
+    const op=d.operator_id||sys.operator_location_type_name||"—";
+    const range=(d.distance_m!=null)?`${d.distance_m>=1000?(d.distance_m/1000).toFixed(2)+" km":Math.round(d.distance_m)+" m"} ${d.compass||""} · ${Math.round(d.bearing_deg)}°`:"—";
+    const elev=(d.elevation_deg!=null)?`${Math.round(d.elevation_deg)}°`:"—";
+    return `<div class="contact clickable ${d.active?"":"stale"}" role="button" tabindex="0" aria-label="Open device sheet for ${esc(ident)}" onclick="openSheetAt('drone',${i})" onkeydown="cardKey(event,'drone',${i})">
+      <div class="row1"><span class="id">${esc(ident)}</span>${srcTags}${d.demo?tag("demo","demo"):""}${live}</div>
+      <div class="kv">
+        <span>Type <b>${esc(d.ua_type_name||"unknown")}</b></span>
+        <span>Status <b>${esc(status)}</b></span>
+        <span>Alt <b>${esc(alt)}</b></span>
+        <span>Speed <b>${esc(spd)}</b></span>
+        <span>Range <b>${esc(range)}</b></span>
+        <span>Elev <b>${esc(elev)}</b></span>
+        <span>Operator <b>${esc(op)}</b></span>
+        <span>Messages <b>${esc(d.message_count)}</b></span>
+      </div>
+      ${contactMeters(d.profile&&d.profile.meters)}
+      <div class="foot">
+        <span class="mono">${esc(pos)}</span>${mapLink(loc.latitude,loc.longitude)}
+        ${rssi!=null?`<span class="sig" title="RSSI ${rssi} dBm"><i style="width:${sigPct(rssi)}%"></i></span><span>${rssi} dBm</span>`:""}
+        <span>seen ${esc(ago(d.last_seen))}</span>
+        ${d.self_id?`<span>“${esc(d.self_id)}”</span>`:""}
+        <span class="click-hint">click for device sheet →</span>
+      </div>
+      ${trackSvg(d.track)}
+    </div>`;
+  }).join("");
+}
+function renderFeed(feed){
+  const el=$("feed");
+  if(!feed.length){el.innerHTML='<div class="empty">Waiting for messages&hellip;</div>';return;}
+  el.innerHTML=feed.slice(0,80).map(m=>{
+    const cls=m.source==="BLE"?"var(--cyan)":m.source==="DEMO"?"var(--amber)":m.source==="MIC"?"var(--green)":"var(--violet)";
+    return `<div class="feed-item">
+      <span class="t">${esc((m.ts||"").slice(11,19))}</span>
+      <span class="s" style="color:${cls}">${esc(m.source)}</span>
+      <span class="m">${esc(m.summary)}<small>${esc(m.type_name||"")}${m.address?" · "+esc(m.address):""}${m.rssi!=null?" · "+m.rssi+" dBm":""}</small></span>
+    </div>`;
+  }).join("");
+}
+function renderVideo(items){
+  videoCache=items;
+  const el=$("video");
+  if(!items.length){el.innerHTML='<div class="empty">No drone video fingerprints or local media streams detected.</div>';return;}
+  el.innerHTML=items.map((v,i)=>{
+    const isLocal=v.kind==="local-stream";
+    const name=isLocal?`${v.label||"media stream"}`:(v.ssid||"(hidden)");
+    const ident=isLocal?`${(v.protocol||"").toUpperCase()} ${v.local_port||""} → ${v.peer||""}:${v.remote_port||""}`:v.bssid;
+    const conf=v.confidence||"low";
+    const sig=v.rssi_dbm!=null?`<div class="meter" style="margin-top:8px">${meterBody("Signal",v.rssi_dbm+" dBm",sigPct(v.rssi_dbm),v.rssi_dbm>=-60?"good":v.rssi_dbm>=-75?"warn":"bad",v.confidence?`${v.confidence} confidence`:"")}</div>`:"";
+    return `<div class="video-item clickable" role="button" tabindex="0" aria-label="Open device sheet for ${esc(name)}" onclick="openSheetAt('video',${i})" onkeydown="cardKey(event,'video',${i})">
+      <div class="vhead"><span class="vname">${esc(name)}</span>${tag(conf,conf)}${tag(isLocal?"local":"wi-fi",isLocal?"ble":"wifi")}<span class="click-hint" style="margin-left:auto">device sheet →</span></div>
+      <div class="kv"><span class="mono">${esc(ident)}</span>${v.channel?`<span>ch <b>${v.channel}</b></span>`:""}${v.band?`<span>${esc(v.band)}</span>`:""}${v.rssi_dbm!=null?`<span><b>${v.rssi_dbm}</b> dBm</span>`:""}${v.process?`<span>proc <b>${esc(v.process)}</b></span>`:""}<span>seen ${esc(ago(v.last_seen))}</span></div>
+      <div class="chips">${(v.reasons||[]).map(r=>`<span class="chip">${esc(r)}</span>`).join("")}</div>
+      ${sig}
+    </div>`;
+  }).join("");
+}
+function renderBle(items){
+  bleCache=items;
+  const el=$("bleList");
+  $("bleCount").textContent=`${items.filter(b=>(b.score||0)>0||b.class!=="other").length} flagged · ${items.length} seen`;
+  if(!items.length){el.innerHTML='<div class="empty">No Bluetooth advertisers classified yet.</div>';return;}
+  el.innerHTML=items.map((b,i)=>{
+    const flagged=(b.score||0)>0||b.class!=="other";
+    const sig=b.rssi_dbm!=null?`<span>${b.rssi_dbm} dBm</span>`:"";
+    const reasons=(b.reasons||[]).slice(0,3).map(r=>`<span class="chip">${esc(r)}</span>`).join("");
+    return `<div class="ble-item clickable ${flagged?"":"other"}" role="button" tabindex="0" aria-label="Open device sheet for ${esc(b.name||b.address)}" onclick="openSheetAt('ble',${i})" onkeydown="cardKey(event,'ble',${i})">
+      <div class="bhead"><span class="bname">${esc(b.name||"(no local name)")}</span>${b.demo?tag("demo","demo"):""}${tag(b.label,b.class==="remote-id"?"live":b.confidence||"low")}<span class="click-hint" style="margin-left:auto">device sheet →</span></div>
+      <div class="kv"><span class="mono">${esc(b.address)}</span><span>class <b>${esc(b.class)}</b></span>${b.vendor?`<span>vendor <b>${esc(b.vendor)}</b></span>`:""}<span>score <b>${b.score||0}</b></span>${sig}<span>seen ${esc(ago(b.last_seen))}</span></div>
+      ${reasons?`<div class="chips">${reasons}</div>`:""}
+    </div>`;
+  }).join("");
+}
+function renderRf(rf){
+  const el=$("rfBody");
+  const rows=rf.channels||[];
+  $("rfCount").textContent=`${rf.channels_seen||0} channel${rf.channels_seen===1?"":"s"}`;
+  if(!rows.length){el.innerHTML='<div class="empty">Waiting for the first channel scan&hellip;</div>';return;}
+  const top=rows.slice(0,12);
+  const max=Math.max(100,...top.map(r=>r.score||0));
+  const meta=`<div class="rf-meta"><span>BSS <b>${rf.total_bss||0}</b></span><span>5 GHz <b>${rf.five_ghz||0}</b></span><span>ad-hoc <b>${rf.adhoc||0}</b></span><span>Remote ID <b>${rf.remote_id||0}</b></span><span>strongest <b>${rf.strongest_rssi??"—"} dBm</b></span></div>`;
+  el.innerHTML=meta+top.map(r=>{
+    const hot=(r.adhoc||0)>0||(r.remote_id||0)>0;
+    const width=Math.max(4,Math.round((r.score||0)*100/max));
+    return `<div class="rf-row ${hot?"hot":""}">
+      <span class="rf-ch">ch <b>${r.channel}</b> · ${esc(r.band)}</span>
+      <span class="rf-bar" title="${r.count} BSS, strongest ${r.strongest_rssi??"—"} dBm, score ${r.score}"><i style="width:${width}%"></i></span>
+      <span class="rf-n">${r.count}</span>
+    </div>`;
+  }).join("");
+}
+function renderStatus(s){
+  const st=s.status||{}, stats=s.stats||{};
+  const ble=st.ble||{}, wifi=st.wifi||{}, sdr=st.sdr||{}, streams=st.streams||{}, alerts=st.alerts||{}, acousticStatus=st.acoustic||{};
+  const monOn=wifi.state==="monitor"||wifi.state==="scanning"||wifi.state==="pc-radio";
+  $("bleState").textContent=ble.state||"idle"; $("bleState").style.color=ble.state==="scanning"?"var(--green)":ble.error?"var(--red2)":"var(--muted)";
+  $("wifiState").textContent=wifi.device?`${wifi.state||"idle"} · ${wifi.device}`:(wifi.state||"idle"); $("wifiState").style.color=monOn?"var(--green)":wifi.error?"var(--red2)":"var(--muted)";
+  if($("monState")){$("monState").textContent=wifi.state==="monitor"?"PC Wi-Fi":(wifi.state||"idle"); $("monState").style.color=wifi.state==="monitor"?"var(--green)":"var(--muted)";}
+  if($("sdrState")){$("sdrState").textContent=sdr.state||"unplugged"; $("sdrState").style.color=sdr.state==="plugged-in"?"var(--green)":"var(--muted)";}
+  $("acousticState").textContent=acousticStatus.state||"idle"; $("acousticState").style.color=acousticStatus.state==="listening"?"var(--green)":acousticStatus.error?"var(--red2)":"var(--muted)";
+  $("streamState").textContent=streams.state||"idle";
+  const gps=st.gps||{}, own=s.self||{};
+  $("gpsState").textContent=gps.fix?`fix · ${gps.satellites??"?"} sats`:(gps.state||"off");
+  $("gpsState").style.color=gps.fix?"var(--green)":gps.error?"var(--red2)":"var(--muted)";
+  $("gpsState").title=own.valid?`${own.latitude}, ${own.longitude} · ${own.fix_name||""} · ${own.source||""}`:"no own position (run with --gps)";
+  $("ownPos").textContent=own.valid?`${Number(own.latitude).toFixed(5)}, ${Number(own.longitude).toFixed(5)}${own.altitude_m!=null?` · ${Math.round(own.altitude_m)} m`:""}`:"—";
+  $("ownPos").title=own.valid?`${own.source||""} · ${own.fix_name||""} · ${own.satellites??"?"} sats · HDOP ${own.hdop??"?"}`:"no own position";
+  $("uptime").textContent=dur(stats.uptime_s);
+  $("alertState").textContent=s.alerts_enabled?"alerts on":"alerts off";
+  $("alertBtn").textContent=s.alerts_enabled?"Alerts: on":"Alerts: off";
+  $("alertBtn").className=s.alerts_enabled?"good":"";
+  $("liveDot").className="dot on"; $("liveText").textContent="live · "+new Date().toLocaleTimeString();
+  $("sBle").textContent=ble.devices||0;
+  $("sBleHint").textContent=ble.error?String(ble.error).slice(0,60):(ble.state||"idle")+(ble.candidates?` · ${ble.candidates} drone-adjacent`:"")+(ble.hits?` · ${ble.hits} hits`:"");
+  $("sWifi").textContent=wifi.networks||0;
+  $("sWifiHint").textContent=wifi.error?String(wifi.error).slice(0,60):(wifi.state||"idle")+(wifi.channels?` · ${wifi.channels} ch`:"")+(wifi.hits?` · ${wifi.hits} hits`:"");
+  const acoustic=st.acoustic||{};
+  acousticCache=(s.acoustic&&s.acoustic.profile)?s.acoustic:null;
+  $("sAcoustic").textContent=acoustic.score!=null?`${acoustic.score}/10`:"—";
+  $("sAcousticHint").textContent=acoustic.error?String(acoustic.error).slice(0,60):(acoustic.active?`ACTIVE · ${acoustic.f0_hz??"?"} Hz`:acoustic.state||"idle");
+  $("sAcousticHint").title=acoustic.device?`microphone: ${acoustic.device}`:"";
+  $("sDrones").textContent=stats.drones_total||0;
+  $("sActive").textContent=stats.drones_active||0;
+  $("sClosest").textContent=stats.closest_range_label||"—";
+  $("sClosestHint").textContent=stats.closest_id
+    ?[stats.closest_proximity_label,stats.closest_compass?`${stats.closest_compass}${stats.closest_bearing_deg!=null?" "+Math.round(stats.closest_bearing_deg)+"°":""}`:null].filter(Boolean).join(" · ")
+    :"no ranged contact yet";
+  $("sClosestGauge").innerHTML=stats.closest_gauge?gaugeSvg(stats.closest_gauge):"";
+  $("sVideo").textContent=stats.video_candidates||0;
+  $("sVideoHint").textContent=`${stats.wifi_video||0} Wi-Fi · ${stats.local_streams||0} local`;
+  $("sMsgs").textContent=stats.odid_messages||0;
+  $("sMsgHint").textContent=`BLE ${stats.ble_remote_id_hits||0} · Wi-Fi ${stats.wifi_remote_id_hits||0}`;
+  $("sDronesHint").textContent=stats.drones_total?`${stats.drones_active||0} active in last 45s`:"none in range";
+  $("contactCount").textContent=`${stats.drones_total||0} contact${stats.drones_total===1?"":"s"}`;
+  $("videoCount").textContent=stats.video_candidates||0;
+  $("feedCount").textContent=stats.odid_messages?stats.odid_messages+" msgs":"live";
+  const log=st.log||[];
+  // log lives in the state root, not status
+}
+function renderLog(entries){
+  const el=$("log");
+  if(!entries||!entries.length){el.innerHTML='<div>No events yet.</div>';return;}
+  el.innerHTML=entries.slice(0,60).map(e=>`<div class="${esc(e.level)}">${esc((e.ts||"").slice(11,19))}  ${esc(e.message)}</div>`).join("");
+}
+async function refresh(){
+  try{
+    const r=await fetch("/api/state",{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const s=await r.json(); lastState=s;
+    noteRadar(s.radar||{});
+    $("demoBanner").classList.toggle("show",!!s.demo);
+    renderStatus(s); renderContacts(s.drones||[]); renderFeed(s.feed||[]); renderVideo(s.video||[]); renderBle(s.ble_devices||[]); renderRf(s.rf||{}); renderLog(s.log||[]);
+    if(sheetRef){
+      if(sheetRef.kind==="acoustic"){
+        if(acousticCache&&acousticCache.profile)renderSheet(acousticCache.profile,"acoustic");
+      }else{
+        const list=sheetRef.kind==="drone"?droneCache:sheetRef.kind==="ble"?bleCache:videoCache;
+        const match=list.find(x=>itemKey(sheetRef.kind,x)===sheetRef.key);
+        if(match&&match.profile)renderSheet(match.profile,sheetRef.kind);
+        else $("sheetFootAge").textContent="source no longer in range";
+      }
+    }
+  }catch(e){
+    $("liveDot").className="dot"; $("liveText").textContent="disconnected";
+  }
+}
+async function toggleAlerts(){
+  const want=!(lastState&&lastState.alerts_enabled);
+  try{
+    const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({alerts:want})});
+    const j=await r.json();
+    toast(j.alerts_enabled?"Alerts enabled (ntfy)":"Alerts disabled");
+  }catch(e){toast("Could not update alerts");}
+  refresh();
+}
+refresh(); setInterval(refresh,2000);
+</script>
+</body>
+</html>
