@@ -69,11 +69,80 @@ public static class RadarHost
         {
         }
     }
+
+    public static void ShowRoute(string route)
+    {
+        var form = _form;
+        if (form == null || form.IsDisposed || string.IsNullOrWhiteSpace(route))
+            return;
+
+        try
+        {
+            form.BeginInvoke(() => form.SetRoute(route));
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    public static void ShowFault(string message)
+    {
+        var form = _form;
+        if (form == null || form.IsDisposed || string.IsNullOrWhiteSpace(message))
+            return;
+
+        try
+        {
+            form.BeginInvoke(() => form.ShowFault(message));
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    public static void ClearFault()
+    {
+        var form = _form;
+        if (form == null || form.IsDisposed)
+            return;
+
+        try
+        {
+            form.BeginInvoke(() => form.ClearFault());
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    public static double PingSpeed
+    {
+        get
+        {
+            var form = _form;
+            return form == null || form.IsDisposed ? 0.68 : form.PingSpeed;
+        }
+    }
+
+    public static double EchoSensitivity
+    {
+        get
+        {
+            var form = _form;
+            return form == null || form.IsDisposed ? 0.55 : form.EchoSensitivity;
+        }
+    }
 }
 
 sealed class RadarForm : Form
 {
-    private const int SweepMs = 4_000;
+    private string _route = "AUX speaker and mic jack, shared with other tools";
+    private float _pingSpeed = 0.68f;
+    private float _echoSensitivity = 0.55f;
+    private Rectangle _speedBar;
+    private Rectangle _senseBar;
+    private int _drag;
+    private Label? _fault;
 
     private RadarPicture _picture = new()
     {
@@ -86,7 +155,7 @@ sealed class RadarForm : Form
     {
         Text = "Shadow Striker Services radar";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(980, 1080);
+        ClientSize = new Size(1180, 980);
         BackColor = Color.FromArgb(0, 0, 0);
         DoubleBuffered = true;
         var timer = new System.Windows.Forms.Timer { Interval = 33 };
@@ -100,19 +169,84 @@ sealed class RadarForm : Form
         Invalidate();
     }
 
+    public void SetRoute(string route)
+    {
+        _route = route;
+        Invalidate();
+    }
+
     public void ShowFault(string message)
     {
-        var label = new Label
+        if (_fault == null || _fault.IsDisposed)
         {
-            Text = message,
-            ForeColor = Color.White,
-            BackColor = Color.FromArgb(225, 6, 0),
-            Dock = DockStyle.Top,
-            Height = 56,
-            Padding = new Padding(12, 8, 12, 8)
-        };
-        Controls.Add(label);
-        label.BringToFront();
+            _fault = new Label
+            {
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(225, 6, 0),
+                Dock = DockStyle.Top,
+                Height = 56,
+                Padding = new Padding(12, 8, 12, 8)
+            };
+            Controls.Add(_fault);
+        }
+
+        _fault.Text = message;
+        _fault.Visible = true;
+        _fault.BringToFront();
+    }
+
+    public void ClearFault()
+    {
+        if (_fault != null)
+            _fault.Visible = false;
+    }
+
+    public double PingSpeed => _pingSpeed;
+
+    public double EchoSensitivity => _echoSensitivity;
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        _drag = BarHit(e.Location);
+        if (_drag == 0)
+            return;
+
+        ApplyBar(e.X);
+        Capture = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (_drag == 0 || e.Button != MouseButtons.Left)
+            return;
+
+        ApplyBar(e.X);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        _drag = 0;
+        Capture = false;
+    }
+
+    private int BarHit(Point point)
+    {
+        if (Rectangle.Inflate(_speedBar, 4, 10).Contains(point))
+            return 1;
+        if (Rectangle.Inflate(_senseBar, 4, 10).Contains(point))
+            return 2;
+        return 0;
+    }
+
+    private void ApplyBar(int x)
+    {
+        var bar = _drag == 1 ? _speedBar : _senseBar;
+        float value = bar.Width <= 0 ? 0 : Math.Clamp((x - bar.X) / (float)bar.Width, 0f, 1f);
+        if (_drag == 1)
+            _pingSpeed = value;
+        else
+            _echoSensitivity = value;
+        Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -135,9 +269,9 @@ sealed class RadarForm : Form
         using var gridPen = new Pen(Color.FromArgb(70, 184, 184, 184), 1);
         using var layerPen = new Pen(Color.FromArgb(110, 225, 6, 0), 1);
         using var decimalFont = new Font("Segoe UI", 8f);
-        float scale = 200f;
-        float ox = ClientSize.Width * 0.40f;
-        float oy = 390f;
+        float scale = 168f;
+        float ox = ClientSize.Width * 0.30f;
+        float oy = 360f;
         PointF Project(float x, float y, float z) => new(
             ox + (x - y) * 0.8660254f * scale,
             oy + (x + y) * 0.5f * scale - z * scale);
@@ -209,32 +343,15 @@ sealed class RadarForm : Form
             previous = point;
         }
 
-        double sweepRadians = (Environment.TickCount64 % SweepMs) / (double)SweepMs * Math.PI * 2;
+        int sweepMs = Math.Max(200, AcousticSensor.SweepMilliseconds(_pingSpeed));
+        double sweepRadians = (Environment.TickCount64 % sweepMs) / (double)sweepMs * Math.PI * 2;
         var floor = Project(0.5f, 0.5f, 0);
         var tip = Project(0.5f + 0.5f * (float)Math.Sin(sweepRadians), 0.5f - 0.5f * (float)Math.Cos(sweepRadians), 0);
         var raised = Project(0.5f + 0.5f * (float)Math.Sin(sweepRadians), 0.5f - 0.5f * (float)Math.Cos(sweepRadians), 1);
         canvas.DrawLine(sweep, floor, tip);
         canvas.DrawLine(sweep, tip, raised);
 
-        float railX = ox + scale * 1.2f;
-        int stack = 0;
-        foreach (var contact in _picture.Drones)
-        {
-            if (contact.CellColumn < 0 || contact.CellRow < 0)
-                continue;
-            float x = (contact.CellColumn + 0.5f) / 12f;
-            float y = (contact.CellRow + 0.5f) / 12f;
-            float z = SpaceHeight(contact.Domain);
-            var spot = Project(x, y, z);
-            float labelY = oy - scale * 0.95f + stack * 22f;
-            canvas.DrawLine(faint, Project(x, y, 0.02f), spot);
-            canvas.DrawLine(faint, spot, new PointF(railX - 8, labelY + 8));
-            canvas.FillEllipse(contact.Pinned ? blip : title, spot.X - 4, spot.Y - 4, 8, 8);
-            string reading = contact.Pinned ? "1.00" : "0.62";
-            canvas.DrawString($"{AirframeSketch.Mark(contact.Kind)} {SpaceWord(contact.Domain)} {reading}", small, title, railX, labelY);
-            stack++;
-        }
-
+        DrawContactCards(canvas, Project, blip, title, dim, small);
         float textY = 670;
         var drones = _picture.Drones;
         string count = drones.Count == 0 ? "No contacts" : $"{drones.Count} contact{(drones.Count == 1 ? "" : "s")}";
@@ -243,6 +360,7 @@ sealed class RadarForm : Form
         if (drones.Count == 0)
         {
             canvas.DrawString("Ordinary Wi-Fi, portals, and ground mesh stay off this board.", small, dim, 24, textY + 52);
+            DrawRoute(canvas, small, dim);
             return;
         }
 
@@ -250,18 +368,122 @@ sealed class RadarForm : Form
         var military = model.Military ? "military " : "";
         canvas.DrawString($"{military}{model.Kind}  {model.Name}", font, title, 24, textY + 56);
         canvas.DrawString($"{model.Why}    {model.ApId}", small, dim, 24, textY + 82);
-        canvas.DrawString("A bright cell is pinned. The ring is the ping. The drawing turns once every 18 seconds.", small, dim, 24, textY + 104);
+        canvas.DrawString("The picture and access point sit beside the detection. The ring is the ping.", small, dim, 24, textY + 104);
+        DrawRoute(canvas, small, dim);
 
         float spin = (Environment.TickCount64 % AirframeSketch.RevolutionMilliseconds) / (float)AirframeSketch.RevolutionMilliseconds;
-        float sketchX = ClientSize.Width / 2f;
-        float sketchY = textY + 200;
-        float sketchScale = 56;
+        float sketchX = 210f;
+        float sketchY = textY + 168;
+        float sketchScale = 36;
         foreach (var line in AirframeSketch.For(model.Kind, model.Rotors))
         {
             var (x1, y1) = AirframeSketch.Turn(line.X1, line.Y1, spin);
             var (x2, y2) = AirframeSketch.Turn(line.X2, line.Y2, spin);
             canvas.DrawLine(sketch, sketchX + x1 * sketchScale, sketchY + y1 * sketchScale, sketchX + x2 * sketchScale, sketchY + y2 * sketchScale);
         }
+    }
+
+    private void DrawRoute(Graphics canvas, Font font, Brush brush)
+    {
+        DrawBars(canvas, font, brush);
+        if (!string.IsNullOrWhiteSpace(_route))
+            canvas.DrawString(_route, font, brush, 24, ClientSize.Height - 24);
+    }
+
+    private void DrawBars(Graphics canvas, Font font, Brush dim)
+    {
+        using var track = new SolidBrush(Color.FromArgb(40, 184, 184, 184));
+        using var fill = new SolidBrush(Color.FromArgb(225, 6, 0));
+        using var knob = new SolidBrush(Color.FromArgb(242, 242, 242));
+        using var label = new SolidBrush(Color.FromArgb(255, 255, 255));
+        double seconds = AcousticSensor.PingInterval(_pingSpeed).TotalSeconds;
+        DrawOneBar(canvas, font, dim, label, track, fill, knob, "PING SPEED", $"{seconds:0.0} s", _pingSpeed, ClientSize.Height - 96, ref _speedBar);
+        DrawOneBar(canvas, font, dim, label, track, fill, knob, "ECHO SENSITIVITY", $"{_echoSensitivity * 100:0}%", _echoSensitivity, ClientSize.Height - 58, ref _senseBar);
+        canvas.DrawString("Mic gain stays on the jack.", font, dim, 470, ClientSize.Height - 78);
+    }
+
+    private static void DrawOneBar(
+        Graphics canvas,
+        Font font,
+        Brush dim,
+        Brush label,
+        Brush track,
+        Brush fill,
+        Brush knob,
+        string name,
+        string readout,
+        float value,
+        int top,
+        ref Rectangle bar)
+    {
+        canvas.DrawString(name, font, dim, 24, top - 16);
+        canvas.DrawString(readout, font, label, 210, top - 16);
+        bar = new Rectangle(24, top, 420, 12);
+        canvas.FillRectangle(track, bar);
+        int filled = (int)Math.Round(bar.Width * Math.Clamp(value, 0f, 1f));
+        if (filled > 0)
+            canvas.FillRectangle(fill, bar.X, bar.Y, filled, bar.Height);
+        int knobX = bar.X + filled;
+        canvas.FillEllipse(knob, knobX - 6, bar.Y - 3, 14, 18);
+    }
+
+    private void DrawContactCards(Graphics canvas, Func<float, float, float, PointF> project, Brush accent, Brush title, Brush dim, Font font)
+    {
+        float cardX = ClientSize.Width - 372f;
+        float cardY = 36f;
+        const float cardW = 348f;
+        const float cardH = 112f;
+        using var cardPen = new Pen(Color.FromArgb(184, 184, 184), 1);
+        using var cardFill = new SolidBrush(Color.FromArgb(255, 0, 0, 0));
+        int shown = 0;
+        foreach (var contact in _picture.Drones)
+        {
+            if (cardY + cardH > 648)
+            {
+                canvas.DrawString($"+{_picture.Drones.Count - shown} more beside the box", font, dim, cardX, cardY);
+                break;
+            }
+
+            if (contact.CellColumn >= 0 && contact.CellRow >= 0)
+            {
+                float x = (contact.CellColumn + 0.5f) / 12f;
+                float y = (contact.CellRow + 0.5f) / 12f;
+                var spot = project(x, y, SpaceHeight(contact.Domain));
+                canvas.DrawLine(cardPen, spot, new PointF(cardX, cardY + 36));
+                canvas.FillEllipse(contact.Pinned ? accent : title, spot.X - 4, spot.Y - 4, 8, 8);
+            }
+
+            canvas.FillRectangle(cardFill, cardX, cardY, cardW, cardH);
+            canvas.DrawRectangle(cardPen, cardX, cardY, cardW, cardH);
+            var photo = ContactPhotos.For(contact.Kind);
+            var photoRect = new RectangleF(cardX + 8, cardY + 16, 120, 80);
+            if (photo != null)
+                canvas.DrawImage(photo, photoRect);
+            else
+                canvas.DrawRectangle(cardPen, photoRect.X, photoRect.Y, photoRect.Width, photoRect.Height);
+
+            float textX = cardX + 136;
+            string word = DroneRadar.PictureWord(contact.Kind);
+            if (contact.Military)
+                word = "military " + word;
+            string pin = contact.Pinned ? "pinned  1.00" : "radio  0.62";
+            var (ssid, bssid) = SplitAp(contact.ApId);
+            string range = contact.RangeMeters is double meters ? $"{meters:0} m" : "range open";
+            canvas.DrawString($"{word}   {pin}", font, accent, textX, cardY + 8);
+            canvas.DrawString(ssid, font, title, textX, cardY + 28);
+            canvas.DrawString(string.IsNullOrWhiteSpace(bssid) ? "no bssid" : bssid, font, dim, textX, cardY + 48);
+            canvas.DrawString($"{contact.Signal} dBm    {range}", font, title, textX, cardY + 68);
+            string space = contact.Kind == "submarine" ? "SUB" : SpaceWord(contact.Domain);
+            canvas.DrawString($"{space}    {contact.Why}", font, dim, textX, cardY + 88);
+            cardY += cardH + 8;
+            shown++;
+        }
+    }
+
+    private static (string Ssid, string Bssid) SplitAp(string apId)
+    {
+        var parts = apId.Split("  ", 2, StringSplitOptions.TrimEntries);
+        return parts.Length == 2 ? (parts[0], parts[1]) : (apId, "");
     }
 
     private static float SpaceHeight(string domain)
@@ -280,6 +502,30 @@ sealed class RadarForm : Form
         if (domain.Equals("land", StringComparison.OrdinalIgnoreCase))
             return "GROUND";
         return "AIR";
+    }
+}
+
+static class ContactPhotos
+{
+    private static readonly Dictionary<string, Bitmap?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static Bitmap? For(string kind)
+    {
+        string file = DroneRadar.PhotoFile(kind);
+        if (Cache.TryGetValue(file, out var ready))
+            return ready;
+
+        Bitmap? bitmap = null;
+        var stream = typeof(RadarForm).Assembly.GetManifestResourceStream("images." + file);
+        if (stream != null)
+        {
+            using (stream)
+            using (var raw = new Bitmap(stream))
+                bitmap = new Bitmap(raw);
+        }
+
+        Cache[file] = bitmap;
+        return bitmap;
     }
 }
 #endif

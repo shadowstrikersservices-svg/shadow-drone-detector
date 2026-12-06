@@ -148,6 +148,7 @@ public static class DroneRadar
         var jets = new List<AccessPoint>();
         var planes = new List<AccessPoint>();
         var seas = new List<AccessPoint>();
+        var subs = new List<AccessPoint>();
         var lands = new List<AccessPoint>();
         var meshes = new List<AccessPoint>();
         var portals = new List<AccessPoint>();
@@ -162,6 +163,8 @@ public static class DroneRadar
                 jets.Add(point);
             else if (IsAirplane(point.Ssid))
                 planes.Add(point);
+            else if (IsSubmarine(point.Ssid))
+                subs.Add(point);
             else if (IsSeaVehicle(point.Ssid))
                 seas.Add(point);
             else if (IsLandVehicle(point.Ssid))
@@ -179,7 +182,8 @@ public static class DroneRadar
         AddAll(vehicles, balloons, "weather-balloon", "air", "weather balloon");
         AddAll(vehicles, jets, "jet", "air", "jet");
         AddAll(vehicles, planes, "airplane", "air", "airplane");
-        AddAll(vehicles, seas, "sea", "sea", "sea vehicle");
+        AddAll(vehicles, seas, "sea", "sea", "water vehicle");
+        AddAll(vehicles, subs, "submarine", "sea", "submarine");
         AddAll(vehicles, lands, "land", "land", "land vehicle");
 
         int hiddenMesh = meshes.Count;
@@ -276,7 +280,7 @@ public static class DroneRadar
     public static bool IsWeatherBalloon(string? ssid)
     {
         var name = Normalize(ssid);
-        string[] marks = ["radiosonde", "weather balloon", "weatherballoon", "wx-balloon", "wxballoon", "hab-balloon", "meteo sonde"];
+        string[] marks = ["radiosonde", "weather balloon", "weatherballoon", "wx-balloon", "wxballoon", "hab-balloon", "meteo sonde", "balloon", "aerostat", "airship", "blimp"];
         return marks.Any(name.Contains);
     }
 
@@ -311,9 +315,43 @@ public static class DroneRadar
             return false;
         if (HasToken(name, "boat") || HasToken(name, "ship") || HasToken(name, "yacht") || HasToken(name, "vessel") || HasToken(name, "carrier"))
             return true;
-        string[] marks = ["submarine", "destroyer", "dinghy", "usv", "seasat"];
+        string[] marks = ["destroyer", "dinghy", "usv", "seasat", "patrol boat", "watercraft"];
         return marks.Any(name.Contains);
     }
+
+    public static bool IsSubmarine(string? ssid)
+    {
+        var name = Normalize(ssid);
+        if (name.Length == 0)
+            return false;
+        if (HasToken(name, "sub") || HasToken(name, "submarine"))
+            return true;
+        string[] marks = ["submarine", "u-boat", "uboat", "ssn-", "ssbn"];
+        return marks.Any(name.Contains);
+    }
+
+    public static string PictureWord(string? kind) => kind switch
+    {
+        "drone-mesh" => "drone",
+        "weather-balloon" => "sky object",
+        "airplane" or "jet" => "aircraft",
+        "land" => "vehicle",
+        "sea" => "water vehicle",
+        "submarine" => "sub",
+        _ => "drone"
+    };
+
+    public static string PhotoFile(string? kind) => kind switch
+    {
+        "drone-mesh" => "mesh.jpg",
+        "weather-balloon" => "balloon.jpg",
+        "airplane" => "cessna.jpg",
+        "jet" => "f16.jpg",
+        "land" => "hmmwv.jpg",
+        "sea" => "boat.jpg",
+        "submarine" => "sub.jpg",
+        _ => "mavic.jpg"
+    };
 
     public static bool IsLandVehicle(string? ssid)
     {
@@ -520,6 +558,7 @@ public static class DroneRadar
             "jet" => 28,
             "land" => 6,
             "sea" => 20,
+            "submarine" => 110,
             _ => 0.40
         };
     }
@@ -605,6 +644,7 @@ public static class AirframeSketch
         "jet" => "J",
         "land" => "L",
         "sea" => "S",
+        "submarine" => "U",
         _ => "D"
     };
 
@@ -615,6 +655,7 @@ public static class AirframeSketch
         "jet" => FixedWing(swept: true),
         "land" => Land(),
         "sea" => Sea(),
+        "submarine" => Submarine(),
         "drone-mesh" => Mesh(rotors),
         _ => TopView(rotors)
     };
@@ -693,6 +734,21 @@ public static class AirframeSketch
             new Segment(0.38f, 0.7f, -0.38f, 0.7f),
             new Segment(-0.38f, 0.7f, 0, -0.9f),
             new Segment(-0.16f, 0.15f, 0.16f, 0.15f)
+        ];
+    }
+
+    private static IReadOnlyList<Segment> Submarine()
+    {
+        return
+        [
+            new Segment(-0.95f, 0.08f, 0.82f, 0.08f),
+            new Segment(-0.95f, 0.08f, -0.62f, -0.12f),
+            new Segment(-0.62f, -0.12f, 0.62f, -0.12f),
+            new Segment(0.62f, -0.12f, 0.9f, 0.08f),
+            new Segment(-0.08f, -0.12f, -0.08f, -0.46f),
+            new Segment(-0.08f, -0.46f, 0.24f, -0.46f),
+            new Segment(0.24f, -0.46f, 0.24f, -0.12f),
+            new Segment(0.7f, -0.12f, 0.98f, -0.32f)
         ];
     }
 

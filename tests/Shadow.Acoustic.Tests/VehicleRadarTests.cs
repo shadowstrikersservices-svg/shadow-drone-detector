@@ -58,6 +58,40 @@ public class VehicleRadarTests
     }
 
     [Fact]
+    public void SubmarineWaterVehicleAircraftAndSkyObjectKeepTheirPictures()
+    {
+        var picture = DroneRadar.Select(false, null, null,
+        [
+            new AccessPoint("USS Submarine 774", "10:00:00:00:00:16", -55),
+            new AccessPoint("Harbor boat", "10:00:00:00:00:15", -65),
+            new AccessPoint("Sky balloon 2", "10:00:00:00:00:17", -70)
+        ]);
+
+        var sub = Assert.Single(picture.Drones, contact => contact.Kind == "submarine");
+        Assert.Equal("sea", sub.Domain);
+        Assert.True(sub.Military);
+        Assert.Equal("U", AirframeSketch.Mark(sub.Kind));
+        Assert.Equal("sub", DroneRadar.PictureWord(sub.Kind));
+        Assert.Equal("sub.jpg", DroneRadar.PhotoFile(sub.Kind));
+        Assert.Contains("USS Submarine 774", sub.ApId);
+        Assert.Contains("10:00:00:00:00:16", sub.ApId);
+
+        var boat = Assert.Single(picture.Drones, contact => contact.Kind == "sea");
+        Assert.Equal("water vehicle", DroneRadar.PictureWord(boat.Kind));
+        Assert.Equal("boat.jpg", DroneRadar.PhotoFile(boat.Kind));
+        Assert.Equal("sky object", DroneRadar.PictureWord("weather-balloon"));
+        Assert.Equal("balloon.jpg", DroneRadar.PhotoFile("weather-balloon"));
+        Assert.Equal("aircraft", DroneRadar.PictureWord("jet"));
+        Assert.Equal("f16.jpg", DroneRadar.PhotoFile("jet"));
+        Assert.Equal("vehicle", DroneRadar.PictureWord("land"));
+        Assert.Equal("hmmwv.jpg", DroneRadar.PhotoFile("land"));
+        Assert.Equal("drone", DroneRadar.PictureWord("drone"));
+        Assert.Equal("mavic.jpg", DroneRadar.PhotoFile("drone"));
+        Assert.True(AirframeSketch.For("submarine", 0).Count >= 4);
+        Assert.Contains(picture.Drones, contact => contact.Kind == "weather-balloon");
+    }
+
+    [Fact]
     public void PinsADroneWhenTheRadioDistanceAgreesWithTheEcho()
     {
         var picture = DroneRadar.Select(true, -20, 180,

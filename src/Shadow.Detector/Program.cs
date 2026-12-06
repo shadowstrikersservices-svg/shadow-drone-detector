@@ -65,13 +65,36 @@ async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken
 
     if (mode == "probe")
     {
-        var interval = TimeSpan.FromSeconds(3);
         while (!cancel.IsCancellationRequested)
         {
             var started = DateTime.UtcNow;
-            var result = await session.ProbeAsync(cancel);
-            Console.WriteLine(JsonSerializer.Serialize(result, json));
-            PublishRadar(result);
+            double pingSpeed = 0.68;
+#if WINDOWS
+            pingSpeed = RadarHost.PingSpeed;
+            session.SetEchoSensitivity(RadarHost.EchoSensitivity);
+#else
+            session.SetEchoSensitivity(0.55);
+#endif
+            var interval = AcousticSensor.PingInterval(pingSpeed);
+            try
+            {
+                var result = await session.ProbeAsync(cancel);
+                Console.WriteLine(JsonSerializer.Serialize(result, json));
+                PublishRadar(result);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+#if WINDOWS
+                RadarHost.ShowFault(ex.Message);
+#endif
+            }
+
+            ShowAudioRoute();
             var wait = interval - (DateTime.UtcNow - started);
             if (wait < TimeSpan.Zero)
                 wait = TimeSpan.Zero;
@@ -81,10 +104,31 @@ async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken
         return;
     }
 
-    await foreach (var frame in session.ListenAsync(cancel))
+    while (!cancel.IsCancellationRequested)
     {
-        Console.WriteLine(JsonSerializer.Serialize(frame, json));
-        PublishRadar(frame);
+        try
+        {
+            await foreach (var frame in session.ListenAsync(cancel))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(frame, json));
+                PublishRadar(frame);
+                ShowAudioRoute();
+            }
+
+            break;
+        }
+        catch (OperationCanceledException)
+        {
+            break;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+#if WINDOWS
+            RadarHost.ShowFault(ex.Message);
+#endif
+            await Task.Delay(1000, cancel);
+        }
     }
 
     void PublishRadar(AcousticReturn result)
@@ -116,6 +160,20 @@ async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken
 
 #if WINDOWS
         RadarHost.Show(picture);
+#endif
+    }
+
+    void ShowAudioRoute()
+    {
+#if WINDOWS
+        if (duplex is WasapiDuplex audio)
+        {
+            RadarHost.ShowRoute(audio.RouteLabel);
+            if (string.IsNullOrEmpty(audio.LastError))
+                RadarHost.ClearFault();
+            else
+                RadarHost.ShowFault(audio.LastError);
+        }
 #endif
     }
 }
