@@ -22,7 +22,7 @@ dotnet test
 
 `listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays one chirp and prints one JSON object.
 
-Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android is a separate app: Listen and Probe buttons, with the full sample buffer saved as `last-return.json` in the app files directory. Android has no system speaker tap, so the probe lines the played chirp up with the mic's direct hit and ignores that hit. Listen on Android returns the mic as it is.
+Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android 1.1 runs the same listen and probe session. On Android 10 and later, allow the capture prompt so playback audio is the speaker loopback. If that prompt is denied, listen still returns the mic, and probe lines the chirp up with the direct hit. Each return is appended to `returns.jsonl`, and the latest one is also `last-return.json`.
 
 ```bash
 dotnet run --project src/Shadow.Detector -f net8.0-windows -- listen

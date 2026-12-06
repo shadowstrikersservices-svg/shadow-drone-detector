@@ -1,19 +1,33 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
+using Android.Media.Projection;
 using Android.OS;
+using Android.Views;
 using Android.Widget;
 using Shadow.Acoustic;
 
 namespace Shadow.Detector.Android;
 
-[Activity(Label = "Shadow Detector", MainLauncher = true, Exported = true)]
+[Activity(Label = "Shadow Detector", MainLauncher = true, Exported = true, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
 public class MainActivity : Activity
 {
     private const int AudioRequest = 20;
-    private TextView? _output;
-    private CancellationTokenSource? _listen;
+    private const int ProjectionRequest = 21;
+    private const int LogLines = 8;
+
+    private TextView? _status;
+    private TextView? _detail;
+    private TextView? _logView;
+    private ProgressBar? _meter;
+    private CancellationTokenSource? _run;
+    private MediaProjection? _projection;
+    private bool _probeAfterConsent;
+    private int _busy;
+    private string? _lastJson;
+    private readonly Queue<string> _lines = new();
     private readonly JsonSerializerOptions _json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -23,72 +37,117 @@ public class MainActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        RequestPermissions(new[] { global::Android.Manifest.Permission.RecordAudio }, AudioRequest);
+        Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+        RequestNeededPermissions();
 
         var scroll = new ScrollView(this);
         var layout = new LinearLayout(this) { Orientation = Orientation.Vertical };
         layout.SetPadding(48, 48, 48, 48);
 
-        var title = new TextView(this)
+        layout.AddView(new TextView(this)
         {
-            Text = "Listen reads the mic. Probe plays one short chirp, ignores the speaker hit, and keeps the return."
+            Text = "Shadow Detector 1.1. Same listen and probe as Windows. Allow the capture prompt so speaker audio can be ignored."
+        });
+        _status = new TextView(this) { Text = "Idle" };
+        _meter = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal)
+        {
+            Max = 100,
+            Progress = 0
         };
+        _detail = new TextView(this) { Text = "Waiting." };
+        _logView = new TextView(this) { Text = "" };
+
         var listen = new Button(this) { Text = "Listen" };
         var probe = new Button(this) { Text = "Probe" };
         var stop = new Button(this) { Text = "Stop" };
-        _output = new TextView(this) { Text = "Waiting." };
+        var share = new Button(this) { Text = "Share last return" };
 
-        listen.Click += async (_, _) => await RunListen();
-        probe.Click += async (_, _) => await RunProbe();
-        stop.Click += (_, _) => _listen?.Cancel();
+        listen.Click += (_, _) => StartCommand(probe: false);
+        probe.Click += (_, _) => StartCommand(probe: true);
+        stop.Click += (_, _) => _run?.Cancel();
+        share.Click += (_, _) => ShareLast();
 
-        layout.AddView(title);
+        layout.AddView(_status);
+        layout.AddView(_meter);
+        layout.AddView(_detail);
         layout.AddView(listen);
         layout.AddView(probe);
         layout.AddView(stop);
-        layout.AddView(_output);
+        layout.AddView(share);
+        layout.AddView(_logView);
         scroll.AddView(layout);
         SetContentView(scroll);
     }
 
-    private async Task RunProbe()
+    private void StartCommand(bool probe)
     {
         if (!HasMicPermission())
             return;
 
-        StopListen();
+        _run?.Cancel();
+        _probeAfterConsent = probe;
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            StartHoldService();
+            var manager = (MediaProjectionManager?)GetSystemService(MediaProjectionService);
+            if (manager != null)
+            {
+                Show(probe ? "Allow the capture prompt, then the chirp plays." : "Allow the capture prompt, then listening starts.");
+                StartActivityForResult(manager.CreateScreenCaptureIntent(), ProjectionRequest);
+                return;
+            }
+        }
+
+        if (probe)
+            _ = RunProbe(null);
+        else
+            _ = RunListen(null);
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != ProjectionRequest)
+            return;
+
+        MediaProjection? projection = null;
+        if (resultCode == Result.Ok && data != null && OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            try
+            {
+                StartHoldService();
+                var manager = (MediaProjectionManager?)GetSystemService(MediaProjectionService);
+                projection = manager?.GetMediaProjection((int)resultCode, data);
+                projection?.RegisterCallback(new StopCallback(), null);
+            }
+            catch (Exception ex)
+            {
+                Show(ex.Message);
+                projection = null;
+            }
+        }
+
+        if (_probeAfterConsent)
+            _ = RunProbe(projection);
+        else
+            _ = RunListen(projection);
+    }
+
+    private async Task RunProbe(MediaProjection? projection)
+    {
+        if (Interlocked.Exchange(ref _busy, 1) == 1)
+        {
+            projection?.Stop();
+            return;
+        }
+
+        ReplaceProjection(projection);
+        var duplex = new AndroidDuplex(new AcousticSensor(), _projection);
         Show("Playing one chirp.");
         try
         {
-            var sensor = new AcousticSensor();
-            var result = await new AcousticSession(sensor, new AndroidDuplex(sensor)).ProbeAsync();
-            Show(Summary(result));
-            Save(result);
-        }
-        catch (Exception ex)
-        {
-            Show(ex.Message);
-        }
-    }
-
-    private async Task RunListen()
-    {
-        if (!HasMicPermission())
-            return;
-
-        StopListen();
-        _listen = new CancellationTokenSource();
-        var token = _listen.Token;
-        Show("Listening. Press Stop to end.");
-        try
-        {
-            var sensor = new AcousticSensor();
-            var session = new AcousticSession(sensor, new AndroidDuplex(sensor));
-            await foreach (var frame in session.ListenAsync(token))
-            {
-                Show(Summary(frame));
-                Save(frame);
-            }
+            var result = await new AcousticSession(new AcousticSensor(), duplex).ProbeAsync();
+            Accept(result, duplex.SpeakerTap);
         }
         catch (System.OperationCanceledException)
         {
@@ -98,12 +157,145 @@ public class MainActivity : Activity
         {
             Show(ex.Message);
         }
+        finally
+        {
+            Interlocked.Exchange(ref _busy, 0);
+            ReleaseProjection();
+        }
     }
 
-    private void StopListen()
+    private async Task RunListen(MediaProjection? projection)
     {
-        _listen?.Cancel();
-        _listen = null;
+        if (Interlocked.Exchange(ref _busy, 1) == 1)
+        {
+            projection?.Stop();
+            return;
+        }
+
+        ReplaceProjection(projection);
+        _run = new CancellationTokenSource();
+        var token = _run.Token;
+        var duplex = new AndroidDuplex(new AcousticSensor(), _projection);
+        Show("Listening. Press Stop to end.");
+        try
+        {
+            var session = new AcousticSession(new AcousticSensor(), duplex);
+            await foreach (var frame in session.ListenAsync(token))
+                Accept(frame, duplex.SpeakerTap);
+        }
+        catch (System.OperationCanceledException)
+        {
+            Show("Stopped.");
+        }
+        catch (Exception ex)
+        {
+            Show(ex.Message);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _busy, 0);
+            ReleaseProjection();
+        }
+    }
+
+    private void Accept(AcousticReturn result, bool speakerTap)
+    {
+        var line = JsonSerializer.Serialize(result, _json);
+        _lastJson = line;
+        AppendLog(line, result);
+        var echo = result.Mode == AcousticMode.Probe
+            ? result.EchoDetected
+                ? $"echo {result.EchoDelayMs:0.0} ms   {result.EchoLevelDbfs:0.0} dBFS   range {result.RangeMeters:0.0} m"
+                : "no echo"
+            : "";
+        var text = $"{result.Mode.ToString().ToLowerInvariant()}\n" +
+                   $"speaker tap: {(speakerTap ? "on" : "off")}\n" +
+                   $"speaker ignored: {result.SpeakerPulseIgnored}\n" +
+                   $"return acknowledged: {result.ReturnAcknowledged}\n" +
+                   $"level: {result.ResidualLevelDbfs:0.0} dBFS\n" +
+                   $"samples: {result.Residual.Length}\n" +
+                   echo;
+        var meter = (int)Math.Clamp((result.ResidualLevelDbfs + 80.0) / 80.0 * 100.0, 0, 100);
+        RunOnUiThread(() =>
+        {
+            if (_status != null)
+                _status.Text = result.Mode == AcousticMode.Listen ? "Listening" : "Probe";
+            if (_meter != null)
+                _meter.Progress = meter;
+            if (_detail != null)
+                _detail.Text = text;
+            if (_logView != null)
+                _logView.Text = string.Join("\n", _lines);
+        });
+    }
+
+    private void AppendLog(string jsonLine, AcousticReturn result)
+    {
+        _lines.Enqueue($"{DateTime.Now:HH:mm:ss}  {result.Mode.ToString().ToLowerInvariant()}  {(result.SpeakerPulseIgnored ? "speaker ignored" : "speaker left")}  {result.ResidualLevelDbfs:0.0} dBFS");
+        while (_lines.Count > LogLines)
+            _lines.Dequeue();
+
+        var directory = FilesDir?.AbsolutePath;
+        if (string.IsNullOrEmpty(directory))
+            return;
+
+        File.WriteAllText(Path.Combine(directory, "last-return.json"), jsonLine);
+        File.AppendAllText(Path.Combine(directory, "returns.jsonl"), jsonLine + "\n");
+    }
+
+    private void ShareLast()
+    {
+        if (string.IsNullOrEmpty(_lastJson))
+        {
+            Show("No return yet.");
+            return;
+        }
+
+        var share = new Intent(Intent.ActionSend);
+        share.SetType("application/json");
+        share.PutExtra(Intent.ExtraSubject, "Shadow Detector return");
+        share.PutExtra(Intent.ExtraText, _lastJson);
+        StartActivity(Intent.CreateChooser(share, "Share return"));
+    }
+
+    private void ReplaceProjection(MediaProjection? projection)
+    {
+        ReleaseProjection();
+        _projection = projection;
+    }
+
+    private void ReleaseProjection()
+    {
+        var projection = _projection;
+        _projection = null;
+        try
+        {
+            projection?.Stop();
+        }
+        catch (Exception)
+        {
+        }
+
+        StopService(new Intent(this, typeof(ProjectionHoldService)));
+    }
+
+    private void StartHoldService()
+    {
+        var intent = new Intent(this, typeof(ProjectionHoldService));
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
+            StartForegroundService(intent);
+        else
+            StartService(intent);
+    }
+
+    private void RequestNeededPermissions()
+    {
+        var needed = new List<string> { global::Android.Manifest.Permission.RecordAudio };
+        if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            needed.Add(global::Android.Manifest.Permission.PostNotifications);
+
+        if (needed.Any(permission => CheckSelfPermission(permission) != Permission.Granted))
+            RequestPermissions(needed.ToArray(), AudioRequest);
     }
 
     private bool HasMicPermission()
@@ -111,7 +303,7 @@ public class MainActivity : Activity
         if (CheckSelfPermission(global::Android.Manifest.Permission.RecordAudio) == Permission.Granted)
             return true;
 
-        RequestPermissions(new[] { global::Android.Manifest.Permission.RecordAudio }, AudioRequest);
+        RequestNeededPermissions();
         Show("Allow the microphone, then try again.");
         return false;
     }
@@ -120,28 +312,21 @@ public class MainActivity : Activity
     {
         RunOnUiThread(() =>
         {
-            if (_output != null)
-                _output.Text = text;
+            if (_detail != null)
+                _detail.Text = text;
+            if (text is "Stopped." or "Waiting." && _status != null)
+                _status.Text = "Idle";
         });
     }
 
-    private void Save(AcousticReturn result)
+    protected override void OnDestroy()
     {
-        var path = Path.Combine(FilesDir!.AbsolutePath, "last-return.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(result, _json));
+        _run?.Cancel();
+        ReleaseProjection();
+        base.OnDestroy();
     }
 
-    private static string Summary(AcousticReturn result)
+    private sealed class StopCallback : MediaProjection.Callback
     {
-        var echo = result.EchoDetected
-            ? $"echo {result.EchoDelayMs:0.0} ms, {result.EchoLevelDbfs:0.0} dBFS, range {result.RangeMeters:0.0} m"
-            : "no echo";
-        return $"{result.Mode.ToString().ToLowerInvariant()}\n" +
-               $"speaker ignored: {result.SpeakerPulseIgnored}\n" +
-               $"return acknowledged: {result.ReturnAcknowledged}\n" +
-               $"level: {result.ResidualLevelDbfs:0.0} dBFS\n" +
-               $"samples: {result.Residual.Length}\n" +
-               echo + "\n" +
-               "Full samples saved in last-return.json.";
     }
 }

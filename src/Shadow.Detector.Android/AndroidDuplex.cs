@@ -1,36 +1,58 @@
 using Android.Media;
+using Android.Media.Projection;
 using Shadow.Acoustic;
 
 namespace Shadow.Detector.Android;
 
+/// <summary>
+/// Same listen and probe contract as the Windows WASAPI host.
+/// Playback capture is the speaker loopback. Without it, listen still returns the mic,
+/// and probe lines the chirp up with the direct hit.
+/// </summary>
 public sealed class AndroidDuplex : IAcousticDuplex
 {
     private readonly AcousticSensor _sensor;
+    private readonly MediaProjection? _projection;
 
-    public AndroidDuplex(AcousticSensor sensor)
+    public AndroidDuplex(AcousticSensor sensor, MediaProjection? projection = null)
     {
         _sensor = sensor;
+        _projection = projection;
     }
+
+    public bool SpeakerTap { get; private set; }
 
     public Task<CapturePair> ProbeAsync(ReadOnlyMemory<float> pulse, int recordSamples, CancellationToken cancellationToken)
     {
         var pulseCopy = pulse.ToArray();
-        int samples = Math.Max(recordSamples, AcousticSensor.SampleRate * 2 / 5);
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var player = OpenPlayer();
             using var mic = OpenMic();
+            using var loop = OpenPlayback();
+            SpeakerTap = loop != null;
             mic.StartRecording();
+            loop?.StartRecording();
             player.Play();
             var played = new float[pulseCopy.Length + AcousticSensor.SampleRate / 5];
             pulseCopy.CopyTo(played, 0);
             Write(player, played);
 
-            var recorded = ReadSamples(mic, samples, cancellationToken);
+            var micTask = Task.Run(() => ReadSamples(mic, recordSamples, cancellationToken), CancellationToken.None);
+            var loopTask = loop == null
+                ? Task.FromResult<float[]?>(null)
+                : Task.Run(() => (float[]?)ReadSamples(loop, recordSamples, cancellationToken), CancellationToken.None);
+            Task.WaitAll(micTask, loopTask);
             player.Stop();
             mic.Stop();
-            var loopback = _sensor.PlaybackLoopback(recorded, pulseCopy);
+            loop?.Stop();
+
+            var recorded = micTask.Result;
+            var capturedLoop = loopTask.Result;
+            var loopback = capturedLoop != null && LevelOf(capturedLoop) > 1e-4f
+                ? capturedLoop
+                : _sensor.PlaybackLoopback(recorded, pulseCopy);
             return new CapturePair(recorded, loopback);
         }, cancellationToken);
     }
@@ -40,18 +62,60 @@ public sealed class AndroidDuplex : IAcousticDuplex
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var mic = OpenMic();
+        using var loop = OpenPlayback();
+        SpeakerTap = loop != null;
         mic.StartRecording();
+        loop?.StartRecording();
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var frame = await Task.Run(() => ReadSamples(mic, frameSamples, cancellationToken), cancellationToken);
-                yield return new CapturePair(frame, new float[frame.Length]);
+                var micTask = Task.Run(() => ReadSamples(mic, frameSamples, cancellationToken), CancellationToken.None);
+                var loopTask = loop == null
+                    ? Task.FromResult(new float[frameSamples])
+                    : Task.Run(() => ReadSamples(loop, frameSamples, cancellationToken), CancellationToken.None);
+                await Task.WhenAll(micTask, loopTask);
+                yield return new CapturePair(micTask.Result, loopTask.Result);
             }
         }
         finally
         {
             mic.Stop();
+            loop?.Stop();
+        }
+    }
+
+    private AudioRecord? OpenPlayback()
+    {
+        if (_projection == null || !OperatingSystem.IsAndroidVersionAtLeast(29))
+            return null;
+
+        try
+        {
+            var config = new AudioPlaybackCaptureConfiguration.Builder(_projection)
+                .AddMatchingUsage(AudioUsageKind.Media)!
+                .AddMatchingUsage(AudioUsageKind.Game)!
+                .AddMatchingUsage(AudioUsageKind.Unknown)!
+                .Build();
+            var format = new AudioFormat.Builder()
+                .SetEncoding(Encoding.Pcm16bit)!
+                .SetSampleRate(AcousticSensor.SampleRate)!
+                .SetChannelMask((ChannelOut)(int)ChannelIn.Mono)!
+                .Build();
+            int min = AudioRecord.GetMinBufferSize(AcousticSensor.SampleRate, ChannelIn.Mono, Encoding.Pcm16bit);
+            if (config == null || format == null || min <= 0)
+                return null;
+
+            var record = new AudioRecord.Builder()
+                .SetAudioPlaybackCaptureConfig(config)!
+                .SetAudioFormat(format)!
+                .SetBufferSizeInBytes(Math.Max(min, AcousticSensor.SampleRate * 2))!
+                .Build();
+            return record != null && record.State == State.Initialized ? record : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -62,7 +126,12 @@ public sealed class AndroidDuplex : IAcousticDuplex
         if (min <= 0)
             throw new InvalidOperationException("This phone cannot open the microphone at 48 kHz.");
 
-        var record = new AudioRecord(AudioSource.Mic, AcousticSensor.SampleRate, ChannelIn.Mono, encoding, Math.Max(min, AcousticSensor.SampleRate));
+        var record = new AudioRecord(
+            AudioSource.Mic,
+            AcousticSensor.SampleRate,
+            ChannelIn.Mono,
+            encoding,
+            Math.Max(min, AcousticSensor.SampleRate * 2));
         if (record.State != State.Initialized)
             throw new InvalidOperationException("Microphone did not start. Allow microphone access for Shadow Detector.");
 
@@ -76,20 +145,28 @@ public sealed class AndroidDuplex : IAcousticDuplex
         if (min <= 0)
             throw new InvalidOperationException("This phone cannot open the speaker at 48 kHz.");
 
+        var attributes = new AudioAttributes.Builder()
+            .SetUsage(AudioUsageKind.Media)!
+            .SetContentType(AudioContentType.Music)!;
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+            attributes.SetAllowedCapturePolicy(CapturePolicies.ByAll);
+
+        var format = new AudioFormat.Builder()
+            .SetEncoding(encoding)!
+            .SetSampleRate(AcousticSensor.SampleRate)!
+            .SetChannelMask(ChannelOut.Mono)!
+            .Build();
+        var builtAttributes = attributes.Build();
+        if (builtAttributes == null || format == null)
+            throw new InvalidOperationException("Speaker did not start.");
+
         var track = new AudioTrack.Builder()
-            .SetAudioAttributes(new AudioAttributes.Builder()
-                .SetUsage(AudioUsageKind.Media)!
-                .SetContentType(AudioContentType.Music)!
-                .Build())!
-            .SetAudioFormat(new AudioFormat.Builder()
-                .SetEncoding(encoding)!
-                .SetSampleRate(AcousticSensor.SampleRate)!
-                .SetChannelMask(ChannelOut.Mono)!
-                .Build())!
+            .SetAudioAttributes(builtAttributes)!
+            .SetAudioFormat(format)!
             .SetBufferSizeInBytes(Math.Max(min, AcousticSensor.SampleRate))!
             .SetTransferMode(AudioTrackMode.Stream)!
             .Build();
-        if (track.State != AudioTrackState.Initialized)
+        if (track == null || track.State != AudioTrackState.Initialized)
             throw new InvalidOperationException("Speaker did not start.");
 
         return track;
@@ -130,5 +207,13 @@ public sealed class AndroidDuplex : IAcousticDuplex
         }
 
         return output;
+    }
+
+    private static float LevelOf(float[] samples)
+    {
+        double sum = 0;
+        for (int i = 0; i < samples.Length; i++)
+            sum += (double)samples[i] * samples[i];
+        return samples.Length == 0 ? 0 : (float)Math.Sqrt(sum / samples.Length);
     }
 }
