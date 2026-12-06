@@ -6,29 +6,53 @@ namespace Shadow.Detector;
 public static class RadarHost
 {
     private static RadarForm? _form;
-    private static readonly ManualResetEventSlim Ready = new(false);
 
-    public static void Open()
+    public static void Run(Func<CancellationToken, Task> session)
     {
-        if (_form != null)
-            return;
-
         var thread = new Thread(() =>
         {
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            using var cancel = new CancellationTokenSource();
             _form = new RadarForm();
-            Ready.Set();
+            _form.FormClosed += (_, _) => cancel.Cancel();
+            _form.Shown += (_, _) =>
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await session(cancel.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                    catch (Exception ex)
+                    {
+                        var form = _form;
+                        if (form == null || form.IsDisposed)
+                            return;
+
+                        try
+                        {
+                            form.BeginInvoke(() => form.ShowFault(ex.Message));
+                        }
+                        catch (InvalidOperationException)
+                        {
+                        }
+                    }
+                });
+            };
             Application.Run(_form);
         })
         {
-            IsBackground = true,
+            IsBackground = false,
             Name = "shadow-radar"
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Ready.Wait(TimeSpan.FromSeconds(5));
+        thread.Join();
     }
 
     public static void Show(RadarPicture picture)
@@ -37,7 +61,13 @@ public static class RadarHost
         if (form == null || form.IsDisposed)
             return;
 
-        form.BeginInvoke(() => form.SetPicture(picture));
+        try
+        {
+            form.BeginInvoke(() => form.SetPicture(picture));
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 }
 
@@ -68,6 +98,21 @@ sealed class RadarForm : Form
     {
         _picture = picture;
         Invalidate();
+    }
+
+    public void ShowFault(string message)
+    {
+        var label = new Label
+        {
+            Text = message,
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(225, 6, 0),
+            Dock = DockStyle.Top,
+            Height = 56,
+            Padding = new Padding(12, 8, 12, 8)
+        };
+        Controls.Add(label);
+        label.BringToFront();
     }
 
     protected override void OnPaint(PaintEventArgs e)

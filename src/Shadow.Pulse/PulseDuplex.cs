@@ -115,6 +115,17 @@ public sealed class PulseDuplex : IAcousticDuplex
         }
     }
 
+    public static bool Available()
+    {
+        var spec = Spec();
+        var handle = SimpleNew(IntPtr.Zero, "shadow-detector", Record, null, "shadow-detector-open", ref spec, IntPtr.Zero, IntPtr.Zero, out _);
+        if (handle == IntPtr.Zero)
+            return false;
+
+        SimpleFree(handle);
+        return true;
+    }
+
     private static PaSampleSpec Spec() => new()
     {
         Format = Float32Le,

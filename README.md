@@ -20,7 +20,7 @@ The signal-processing tests run on any OS with the .NET 8 SDK:
 dotnet test
 ```
 
-`listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays a chirp every 3 seconds and prints one JSON object each time, until Ctrl+C.
+`listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays a chirp every 3 seconds and prints one JSON object each time, until Ctrl+C. Starting the app with no argument runs `probe`, so opening the Windows exe starts the radar and the ping. On Linux, if Pulse is installed but not running, the app starts it. If Pulse cannot open, it uses ALSA.
 
 Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android 1.5 runs the same listen and probe session. Probe plays the chirp again every 3 seconds until Stop. The radar is a 12 by 12 board with the sensor in the middle. A ping lights the range ring. A radio is pinned to one cell on that ring only when its signal distance agrees with the echo. The board keeps drones, mesh nodes when the ping says they are on a drone, weather balloons, airplanes, jets, and land, sea, and military vehicles. Ordinary Wi-Fi and evil-portal names stay hidden unless the ping has an echo and that radio is the one being carried. The chosen contact is drawn as a schematic that turns through a full circle about every 18 seconds. The lane around the ring is stable for a radio name; it is not a measured compass bearing. On Android 10 and later, allow the capture prompt so playback audio is the speaker loopback. If that prompt is denied, listen still returns the mic, and probe lines the chirp up with the direct hit. Each return is appended to `returns.jsonl`, and the latest one is also `last-return.json`.
 
@@ -42,7 +42,7 @@ Download the built apps on the phone or the PC from the `v1.5.0` release:
 - Windows: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.5.0/shadow-detector-win-x64.exe
 - Linux: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.5.0/shadow-detector-linux-x64
 
-On Windows, run `shadow-detector-win-x64.exe listen` or `shadow-detector-win-x64.exe probe`. On Linux, `chmod +x shadow-detector-linux-x64` and run `./shadow-detector-linux-x64 listen` or `./shadow-detector-linux-x64 probe`. Linux needs PulseAudio or PipeWire.
+Double-click `shadow-detector-win-x64.exe` to open the radar. It probes on its own. `listen` and `probe` still select the mode. On Linux, `chmod +x shadow-detector-linux-x64` and run `./shadow-detector-linux-x64`. Linux needs PulseAudio, PipeWire, or ALSA.
 
 The phone app needs the microphone permission. The probe chirp is audible and short.
 

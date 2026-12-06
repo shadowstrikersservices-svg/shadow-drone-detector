@@ -14,12 +14,20 @@ var json = new JsonSerializerOptions
     Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
 };
 
-if (args.Length != 1 || args[0] is not ("listen" or "probe"))
+var mode = args.Length == 0 ? "probe" : args[0];
+if (mode is not ("listen" or "probe"))
 {
-    Console.Error.WriteLine("usage: shadow-detector listen | probe");
+    Console.Error.WriteLine("usage: shadow-detector [listen|probe]");
     return 2;
 }
 
+if (args.Length == 0)
+    Console.Error.WriteLine("shadow-detector probe");
+
+#if WINDOWS
+RadarHost.Run(cancel => RunSession(mode, json, cancel));
+return 0;
+#else
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>
 {
@@ -27,45 +35,9 @@ Console.CancelKeyPress += (_, eventArgs) =>
     cancel.Cancel();
 };
 
-IAcousticDuplex duplex =
-#if WINDOWS
-    new WasapiDuplex();
-#else
-    new PulseDuplex();
-#endif
-var session = new AcousticSession(new AcousticSensor(), duplex);
-#if WINDOWS
-RadarHost.Open();
-#endif
-var seenAccessPoints = new List<AccessPoint>();
-var nextAccessScan = DateTime.UtcNow;
-
 try
 {
-    if (args[0] == "probe")
-    {
-        var interval = TimeSpan.FromSeconds(3);
-        while (!cancel.IsCancellationRequested)
-        {
-            var started = DateTime.UtcNow;
-            var result = await session.ProbeAsync(cancel.Token);
-            Console.WriteLine(JsonSerializer.Serialize(result, json));
-            PublishRadar(result);
-            var wait = interval - (DateTime.UtcNow - started);
-            if (wait < TimeSpan.Zero)
-                wait = TimeSpan.Zero;
-            await Task.Delay(wait, cancel.Token);
-        }
-
-        return 0;
-    }
-
-    await foreach (var frame in session.ListenAsync(cancel.Token))
-    {
-        Console.WriteLine(JsonSerializer.Serialize(frame, json));
-        PublishRadar(frame);
-    }
-
+    await RunSession(mode, json, cancel.Token);
     return 0;
 }
 catch (OperationCanceledException)
@@ -77,35 +49,73 @@ catch (Exception ex)
     Console.Error.WriteLine(ex.Message);
     return 1;
 }
+#endif
 
-void PublishRadar(AcousticReturn result)
+async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken cancel)
 {
-    if (DateTime.UtcNow >= nextAccessScan)
-    {
-        nextAccessScan = DateTime.UtcNow.AddSeconds(2);
+    IAcousticDuplex duplex =
 #if WINDOWS
-        seenAccessPoints = WlanList.Read();
+        new WasapiDuplex();
 #else
-        seenAccessPoints = [];
+        LinuxAudio.Open();
 #endif
+    var session = new AcousticSession(new AcousticSensor(), duplex);
+    var seenAccessPoints = new List<AccessPoint>();
+    var nextAccessScan = DateTime.UtcNow;
+
+    if (mode == "probe")
+    {
+        var interval = TimeSpan.FromSeconds(3);
+        while (!cancel.IsCancellationRequested)
+        {
+            var started = DateTime.UtcNow;
+            var result = await session.ProbeAsync(cancel);
+            Console.WriteLine(JsonSerializer.Serialize(result, json));
+            PublishRadar(result);
+            var wait = interval - (DateTime.UtcNow - started);
+            if (wait < TimeSpan.Zero)
+                wait = TimeSpan.Zero;
+            await Task.Delay(wait, cancel);
+        }
+
+        return;
     }
 
-    var picture = DroneRadar.Select(result.EchoDetected, result.EchoLevelDbfs, result.RangeMeters, seenAccessPoints);
-    if (picture.Drones.Count == 0)
+    await foreach (var frame in session.ListenAsync(cancel))
     {
-        Console.Error.WriteLine($"radar  no contacts  wifi hidden {picture.HiddenWifi}  portals hidden {picture.HiddenPortals}  mesh hidden {picture.HiddenMesh}");
+        Console.WriteLine(JsonSerializer.Serialize(frame, json));
+        PublishRadar(frame);
     }
-    else
+
+    void PublishRadar(AcousticReturn result)
     {
-        foreach (var drone in picture.Drones)
+        if (DateTime.UtcNow >= nextAccessScan)
         {
-            var military = drone.Military ? " military" : "";
-            var fix = drone.Pinned ? "pinned" : "unpinned";
-            Console.Error.WriteLine($"radar  {drone.Kind}  {drone.Domain}{military}  {fix}  cell {drone.CellColumn},{drone.CellRow}  {drone.Name}  {drone.Why}");
+            nextAccessScan = DateTime.UtcNow.AddSeconds(2);
+#if WINDOWS
+            seenAccessPoints = WlanList.Read();
+#else
+            seenAccessPoints = [];
+#endif
         }
-    }
+
+        var picture = DroneRadar.Select(result.EchoDetected, result.EchoLevelDbfs, result.RangeMeters, seenAccessPoints);
+        if (picture.Drones.Count == 0)
+        {
+            Console.Error.WriteLine($"radar  no contacts  wifi hidden {picture.HiddenWifi}  portals hidden {picture.HiddenPortals}  mesh hidden {picture.HiddenMesh}");
+        }
+        else
+        {
+            foreach (var drone in picture.Drones)
+            {
+                var military = drone.Military ? " military" : "";
+                var fix = drone.Pinned ? "pinned" : "unpinned";
+                Console.Error.WriteLine($"radar  {drone.Kind}  {drone.Domain}{military}  {fix}  cell {drone.CellColumn},{drone.CellRow}  {drone.Name}  {drone.Why}");
+            }
+        }
 
 #if WINDOWS
-    RadarHost.Show(picture);
+        RadarHost.Show(picture);
 #endif
+    }
 }
