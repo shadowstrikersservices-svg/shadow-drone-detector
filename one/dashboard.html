@@ -245,6 +245,13 @@
     </div>
   </header>
 
+  <section id="localArea" style="margin-top:12px;border:1px solid #8A8A8A;border-radius:12px;padding:10px 14px;background:#000;color:#fff">
+    <div style="color:#E10600;letter-spacing:.16em;font-size:11px">LOCAL AREA</div>
+    <div id="localTime" style="font-size:16px">—</div>
+    <div id="localWeather" style="color:#B8B8B8;font-size:13px">Looking up this area</div>
+    <div id="localEvents" style="color:#F2F2F2;font-size:13px">Events: looking up</div>
+  </section>
+
   <div class="banner" id="demoBanner">DEMO MODE &mdash; synthetic contacts are injected for a self-test. No radio data is fabricated as real.</div>
 
   <section id="boxPanel" style="margin-top:14px;background:#000;border:1px solid #8A8A8A;border-radius:16px;overflow:hidden">
@@ -405,6 +412,20 @@ function renderRadio(radar){
   const echo=radar&&radar.echoDetected?`echo ${radar.echoRangeMeters??"—"} m`:"echo quiet";
   const lines=[echo].concat(items.length?items.map(c=>`${c.word||"possible drone"}   ${c.signal??"—"} dBm   ${c.range_m??"—"} m   ${c.ssid||""}`):["No radio hit yet."]);
   el.innerHTML=lines.map(line=>`<div>${esc(line)}</div>`).join("");
+}
+function renderLocal(local){
+  window.__local=local||{};
+  paintLocal();
+}
+function paintLocal(){
+  const local=window.__local||{};
+  const time=$("localTime");
+  if(!time)return;
+  const clock=new Date();
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||"";
+  time.textContent=`${clock.toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"})}${zone?`  ${zone}`:""}`;
+  $("localWeather").textContent=[local.place,local.weather].filter(Boolean).join("  ")||"Looking up this area";
+  $("localEvents").textContent=`Events: ${local.events||"looking up"}`;
 }
 function noteRadar(radar){
   radarState=radar||radarState;
@@ -1012,6 +1033,7 @@ async function refresh(){
     if(!r.ok)throw new Error("HTTP "+r.status);
     const s=await r.json(); lastState=s;
     noteRadar(s.radar||{});
+    renderLocal(s.local||{});
     $("demoBanner").classList.toggle("show",!!s.demo);
     renderStatus(s); renderContacts(s.drones||[]); renderFeed(s.feed||[]); renderVideo(s.video||[]); renderBle(s.ble_devices||[]); renderRf(s.rf||{}); renderLog(s.log||[]);
     if(sheetRef){
@@ -1037,7 +1059,7 @@ async function toggleAlerts(){
   }catch(e){toast("Could not update alerts");}
   refresh();
 }
-refresh(); setInterval(refresh,2000);
+refresh(); setInterval(refresh,2000); setInterval(paintLocal,1000);
 </script>
 </body>
 </html>

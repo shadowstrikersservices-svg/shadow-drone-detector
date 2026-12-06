@@ -163,6 +163,12 @@ sealed class RadarForm : Form
         var timer = new System.Windows.Forms.Timer { Interval = 33 };
         timer.Tick += (_, _) =>
         {
+            if (_localArea != null && Environment.TickCount64 - _localAreaClock > 1000)
+            {
+                _localAreaClock = Environment.TickCount64;
+                _localArea.Text = LocalAreaLine();
+            }
+
             _radar?.Invalidate();
             Invalidate();
         };
@@ -288,6 +294,11 @@ sealed class RadarForm : Form
     private Label? _monitorStat;
     private Label? _sdrStat;
     private Label? _gpsStat;
+    private Label? _localArea;
+    private long _localAreaClock;
+    private string _localWeather = "Looking up this area";
+    private string _localEvents = "Looking up events";
+    private string _localPlace = "";
     private Button? _alertButton;
     private ListBox? _airspace;
     private ListBox? _feedList;
@@ -495,7 +506,17 @@ sealed class RadarForm : Form
         panel.Controls.Add(speed);
         panel.Controls.Add(stats);
         panel.Controls.Add(buttons);
+        _localArea = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 72,
+            ForeColor = Color.White,
+            BackColor = Color.Black,
+            Text = LocalAreaLine()
+        };
+        panel.Controls.Add(_localArea);
         panel.Controls.Add(title);
+        Shown += (_, _) => _ = RefreshLocalArea();
         Controls.Add(panel);
         _detector = panel;
         SetStat(_remoteIdStat, "Remote ID contacts", "0");
@@ -526,6 +547,87 @@ sealed class RadarForm : Form
     {
         if (label != null)
             label.Text = name + "\n" + value;
+    }
+
+    private string LocalAreaLine()
+    {
+        var clock = DateTimeOffset.Now.ToString("ddd h:mm tt");
+        var zone = TimeZoneInfo.Local.DisplayName;
+        var place = _localPlace.Length == 0 ? "Local area" : _localPlace;
+        return $"LOCAL AREA\n{clock}   {zone}\n{place}   {_localWeather}\nEvents: {_localEvents}";
+    }
+
+    private async Task RefreshLocalArea()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "shadow-drone-detector/1.6 (local area)");
+            var place = LocalAreaText.Place(await http.GetStringAsync("https://ipwho.is/"));
+            if (place is not AreaPlace found)
+            {
+                SetLocal("Local area", "Weather unavailable", "No listed events for this area");
+                return;
+            }
+
+            var weatherJson = http.GetStringAsync(LocalAreaText.ForecastUrl(found.Latitude, found.Longitude));
+            var eventsJson = http.GetStringAsync(LocalAreaText.EventsUrl(found.Latitude, found.Longitude));
+            string weather;
+            string events;
+            try
+            {
+                weather = LocalAreaText.Weather(await weatherJson);
+            }
+            catch (Exception)
+            {
+                weather = "Weather unavailable";
+            }
+
+            try
+            {
+                events = LocalAreaText.Events(await eventsJson);
+            }
+            catch (Exception)
+            {
+                events = "No listed events for this area";
+            }
+
+            SetLocal(found.Name, weather, events);
+        }
+        catch (Exception)
+        {
+            SetLocal("Local area", "Weather unavailable", "No listed events for this area");
+        }
+    }
+
+    private void SetLocal(string place, string weather, string events)
+    {
+        if (IsDisposed)
+            return;
+
+        void Apply()
+        {
+            _localPlace = place;
+            _localWeather = weather;
+            _localEvents = events;
+            if (_localArea != null)
+                _localArea.Text = LocalAreaLine();
+        }
+
+        if (InvokeRequired)
+        {
+            try
+            {
+                BeginInvoke(Apply);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+        else
+        {
+            Apply();
+        }
     }
 
     private void ExportPicture()

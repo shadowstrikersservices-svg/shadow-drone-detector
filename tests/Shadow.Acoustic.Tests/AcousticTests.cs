@@ -275,3 +275,29 @@ public class AcousticTests
         }
     }
 }
+
+public class LocalAreaTextTests
+{
+    [Fact]
+    public void PlaceWeatherAndEventsReadTheLocalArea()
+    {
+        var place = LocalAreaText.Place(
+            """{"success":true,"city":"Chicago","region":"Illinois","latitude":41.88,"longitude":-87.63}""");
+        Assert.NotNull(place);
+        Assert.Equal("Chicago, Illinois", place.Value.Name);
+        Assert.Equal(41.88, place.Value.Latitude, precision: 2);
+
+        Assert.Equal(
+            "42°F  cloudy  wind 9 mph",
+            LocalAreaText.Weather(
+                """{"current":{"temperature_2m":41.6,"weather_code":2,"wind_speed_10m":9.2}}"""));
+        Assert.Equal(
+            "Wind Advisory",
+            LocalAreaText.Events(
+                """{"features":[{"properties":{"event":"Wind Advisory","headline":"Wind Advisory issued"}}]}"""));
+        Assert.Equal(
+            "No listed events for this area",
+            LocalAreaText.Events("""{"features":[]}"""));
+        Assert.Contains("latitude=41.88", LocalAreaText.ForecastUrl(41.88, -87.63));
+    }
+}

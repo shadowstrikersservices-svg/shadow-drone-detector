@@ -147,6 +147,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
         state = self.server.engine.snapshot()
         state["version"] = "1.6.0"
         state["radar"] = self.server.board.view(state)
+        try:
+            import local_area
+
+            state["local"] = local_area.snapshot()
+        except Exception:
+            state["local"] = {
+                "place": "Local area",
+                "weather": "Weather unavailable",
+                "events": "No listed events for this area",
+            }
         return state
 
     def _send_json(self, payload: dict[str, Any], attachment: str | None = None) -> None:
