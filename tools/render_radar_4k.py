@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""4K plate of the 12x12 radar and the identifier pictures with their readings."""
+"""4K plate of the 4D box radar and the identifier pictures with their readings."""
 
 import json
 import math
@@ -21,7 +21,6 @@ GREY = (138, 138, 138, 255)
 SILVER = (184, 184, 184, 255)
 CHROME = (242, 242, 242, 255)
 WHITE = (255, 255, 255, 255)
-GRID_LINE = (184, 184, 184, 150)
 
 FONT = "/usr/share/fonts/truetype/macos/Inter-Regular.ttf"
 FONT_MED = "/usr/share/fonts/truetype/macos/Inter-Medium.ttf"
@@ -60,84 +59,116 @@ def paste_photo(canvas, filename, x, y, size):
 def main():
     picture = json.loads(PICTURE.read_text())
     entries = picture["entries"]
-    cells = picture["cells"]
     image = Image.new("RGBA", (W * SCALE, H * SCALE), BG)
     draw = ImageDraw.Draw(image)
     f_title = font(FONT_SEMI, 48)
     f_label = font(FONT_MED, 16)
     f_sub = font(FONT, 20)
     f_small = font(FONT, 16)
-    f_mark = font(FONT_SEMI, 26)
     f_name = font(FONT_SEMI, 32)
     f_body = font(FONT, 22)
     f_tiny = font(FONT, 15)
 
     text(draw, "SHADOW STRIKER SERVICES INCORPORATED", (72, 48), f_label, RED)
-    text(draw, "Matrix radar", (72, 78), f_title, WHITE)
-    text(draw, "One box. Airspace, groundspace, and sea space. 0.40 is the ping. 1.00 is a pin. The axis is 0.0 to 1.1.", (72, 148), f_sub, GREY)
+    text(draw, "4D box radar", (72, 78), f_title, WHITE)
+    text(draw, "X and Y are the decimal board. Z is sea, ground, and air. W is the reading.", (72, 148), f_sub, GREY)
 
-    spaces = picture.get("spaces") or [{"name": "airspace", "domain": "air", "cells": cells}]
     box_left, box_top, box_w, box_h = 72, 210, 1520, 1860
     draw.rectangle([sx(box_left), sx(box_top), sx(box_left + box_w), sx(box_top + box_h)], outline=SILVER, width=sx(2))
-    text(draw, "MATRIX", (box_left + 18, box_top + 14), f_label, RED)
+    text(draw, "4D BOX", (box_left + 18, box_top + 14), f_label, RED)
     echo = picture["echoRangeMeters"]
     text(draw, f"{meters(echo)} ring    echo {picture['echoLevelDbfs']:.0f} dBFS", (box_left + box_w - 18, box_top + 14), f_small, GREY, anchor="rt")
-    f_dec = font(FONT, 11)
-    slot = (box_h - 48) / len(spaces)
-    for index, space in enumerate(spaces):
-        slot_top = box_top + 42 + index * slot
-        text(draw, space["name"].upper(), (box_left + 64, slot_top), f_label, RED)
-        grid = min(520, slot - 58)
-        cell = grid / 12
-        origin_x = box_left + 70
-        origin_y = slot_top + 28
-        space_cells = space["cells"]
-        marks = {}
-        for entry in entries:
-            if entry["domain"] != space["domain"]:
-                continue
-            key = (entry["cellColumn"], entry["cellRow"])
-            marks.setdefault(key, "")
-            if entry["mark"] not in marks[key]:
-                marks[key] += entry["mark"]
-        overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
-        odraw = ImageDraw.Draw(overlay)
-        for row in range(12):
-            for column in range(12):
-                score = space_cells[row * 12 + column]
-                x = origin_x + column * cell
-                y = origin_y + row * cell
-                if score >= 0.9:
-                    odraw.rectangle([sx(x + 2), sx(y + 2), sx(x + cell - 2), sx(y + cell - 2)], fill=(*RED[:3], 235))
-                elif score > 0.05:
-                    odraw.rectangle([sx(x + 2), sx(y + 2), sx(x + cell - 2), sx(y + cell - 2)], fill=(*RED[:3], int(70 + score * 90)))
-                odraw.rectangle([sx(x), sx(y), sx(x + cell), sx(y + cell)], outline=GRID_LINE, width=max(1, sx(1)))
-        image.alpha_composite(overlay)
-        for row in range(12):
-            for column in range(12):
-                score = space_cells[row * 12 + column]
-                if score <= 0.05:
-                    continue
-                x = origin_x + column * cell
-                y = origin_y + row * cell
-                mark = marks.get((column, row), "")
-                if mark:
-                    text(draw, mark, (x + cell / 2, y + cell / 2 - 7), f_tiny, WHITE, anchor="mm")
-                    text(draw, f"{score:.2f}", (x + cell / 2, y + cell / 2 + 8), f_dec, WHITE, anchor="mm")
-                else:
-                    text(draw, f"{score:.2f}", (x + cell / 2, y + cell / 2), f_dec, WHITE, anchor="mm")
-        for n in range(12):
+    f_dec = font(FONT, 13)
+    scale = 560
+    ox = box_left + box_w * 0.40
+    oy = box_top + 820
+
+    def project(x, y, z):
+        return (ox + (x - y) * 0.8660254 * scale, oy + (x + y) * 0.5 * scale - z * scale)
+
+    def segment(a, b, fill, width=1):
+        draw.line([(sx(a[0]), sx(a[1])), (sx(b[0]), sx(b[1]))], fill=fill, width=max(1, sx(width)))
+
+    outer = []
+    inner = []
+    for i in range(8):
+        x = 1 if i & 1 else 0
+        y = 1 if i & 2 else 0
+        z = 1 if i & 4 else 0
+        outer.append(project(x, y, z))
+        inner.append(project(0.28 + x * 0.44, 0.28 + y * 0.44, 0.28 + z * 0.44))
+    for i in range(8):
+        bit = 1
+        while bit <= 4:
+            j = i | bit
+            if j != i:
+                segment(outer[i], outer[j], SILVER, 2)
+                segment(inner[i], inner[j], (*CHROME[:3], 160), 1)
+            bit *= 2
+        segment(outer[i], inner[i], (*SILVER[:3], 120), 1)
+
+    for n in range(12):
+        t = n / 11
+        segment(project(t, 0, 0), project(t, 1, 0), (*SILVER[:3], 90), 1)
+        segment(project(0, t, 0), project(1, t, 0), (*SILVER[:3], 90), 1)
+        if n % 2 == 0 or n == 11:
             dec = f"{n / 10:.1f}"
-            text(draw, dec, (origin_x + n * cell + cell / 2, origin_y + grid + 4), f_dec, GREY, anchor="mt")
-            text(draw, dec, (origin_x - 8, origin_y + n * cell + cell / 2), f_dec, GREY, anchor="rm")
-        cx, cy = origin_x + grid / 2, origin_y + grid / 2
-        sweep = math.radians(38)
-        draw.line(
-            [(sx(cx), sx(cy)), (sx(cx + grid / 2 * math.sin(sweep)), sx(cy - grid / 2 * math.cos(sweep)))],
-            fill=CHROME,
-            width=sx(2),
-        )
-        draw.ellipse([sx(cx - 4), sx(cy - 4), sx(cx + 4), sx(cy + 4)], fill=CHROME)
+            text(draw, dec, project(t, -0.07, 0), f_dec, GREY, anchor="mm")
+            text(draw, dec, project(-0.07, t, 0), f_dec, GREY, anchor="mm")
+
+    for name, z in (("SEA", 0.16), ("GROUND", 0.5), ("AIR", 0.84)):
+        segment(project(0, 0, z), project(1, 0, z), (*RED[:3], 70), 1)
+        segment(project(1, 0, z), project(1, 1, z), (*RED[:3], 70), 1)
+        segment(project(1, 1, z), project(0, 1, z), (*RED[:3], 70), 1)
+        segment(project(0, 1, z), project(0, 0, z), (*RED[:3], 70), 1)
+        edge = project(0, 1, z)
+        text(draw, name, (edge[0] - 14, edge[1]), f_label, RED, anchor="rm")
+
+    text(draw, "X", project(0.5, -0.16, 0), f_label, CHROME, anchor="mm")
+    text(draw, "Y", project(-0.16, 0.5, 0), f_label, CHROME, anchor="mm")
+    text(draw, "Z", project(0, -0.02, 1.08), f_label, CHROME, anchor="mm")
+    text(draw, "W", project(0.22, 0.22, 0.9), f_label, CHROME, anchor="mm")
+
+    radius = min(0.47, (echo / 257.25) * 0.5)
+    ring = [project(0.5 + math.sin(step / 64 * math.tau) * radius, 0.5 - math.cos(step / 64 * math.tau) * radius, 0.02) for step in range(65)]
+    draw.line([(sx(p[0]), sx(p[1])) for p in ring], fill=RED, width=sx(2))
+    sweep = math.radians(38)
+    segment(project(0.5, 0.5, 0), project(0.5 + math.sin(sweep) * 0.5, 0.5 - math.cos(sweep) * 0.5, 0), CHROME, 2)
+    segment(
+        project(0.5 + math.sin(sweep) * 0.5, 0.5 - math.cos(sweep) * 0.5, 0),
+        project(0.5 + math.sin(sweep) * 0.5, 0.5 - math.cos(sweep) * 0.5, 1),
+        CHROME,
+        2,
+    )
+
+    def space_z(domain):
+        if domain == "sea":
+            return 0.16
+        if domain == "land":
+            return 0.5
+        return 0.84
+
+    def space_word(domain):
+        if domain == "sea":
+            return "SEA"
+        if domain == "land":
+            return "GROUND"
+        return "AIR"
+
+    rail_x = ox + scale * 1.15
+    for index, entry in enumerate(entries):
+        x = (entry["cellColumn"] + 0.5) / 12
+        y = (entry["cellRow"] + 0.5) / 12
+        z = space_z(entry["domain"])
+        spot = project(x, y, z)
+        label_y = oy - scale * 0.95 + index * 28
+        segment(project(x, y, 0.02), spot, (*CHROME[:3], 120), 1)
+        segment(spot, (rail_x - 12, label_y), (*SILVER[:3], 120), 1)
+        r = 7 if entry["pinned"] else 5
+        fill = RED if entry["pinned"] else CHROME
+        draw.ellipse([sx(spot[0] - r), sx(spot[1] - r), sx(spot[0] + r), sx(spot[1] + r)], fill=fill)
+        reading = "1.00" if entry["pinned"] else "0.62"
+        text(draw, f"{entry['mark']} {space_word(entry['domain'])}  {reading}", (rail_x, label_y), f_tiny, WHITE, anchor="lm")
 
     panel_x = 1660
     row_h = 250

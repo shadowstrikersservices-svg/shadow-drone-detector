@@ -87,11 +87,11 @@
   <header>
     <div class="brand">SHADOW STRIKER SERVICES INCORPORATED</div>
     <h1>Identifier node</h1>
-    <p class="sub">The matrix sits in one box. Airspace, groundspace, and sea space each keep a 12 by 12 decimal grid. 0.40 is the ping. 1.00 is a pin. The axis runs 0.0 to 1.1, and the edge is 257 m. Model pictures keep their own color. The file on disk stays ciphertext.</p>
+    <p class="sub">One 4D box radar. X and Y are the decimal board, 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading: 0.40 is the ping, 1.00 is a pin. Model pictures keep their own color. The file on disk stays ciphertext.</p>
   </header>
   <section class="radar-box">
-    <div class="box-label">MATRIX RADAR</div>
-    <canvas id="radar" width="1680" height="560"></canvas>
+    <div class="box-label">4D BOX · X · Y · Z SPACE · W READING</div>
+    <canvas id="radar" width="1100" height="760"></canvas>
     <p class="meta" id="board-meta"></p>
   </section>
   <main class="layout">
@@ -124,84 +124,131 @@
       return Math.abs(value - Math.round(value)) < 0.05 ? value.toFixed(0) + " m" : value.toFixed(1) + " m";
     }
 
+    function spaceWord(domain) {
+      if (domain === "land") return "GROUND";
+      if (domain === "sea") return "SEA";
+      return "AIR";
+    }
+
+    function spaceZ(domain) {
+      if (domain === "sea") return 0.16;
+      if (domain === "land") return 0.5;
+      return 0.84;
+    }
+
     function draw(now) {
       if (!picture) return;
-      const spaces = picture.spaces && picture.spaces.length ? picture.spaces : [{ name: "airspace", domain: "air", cells: picture.cells }];
-      const size = 12;
-      const gap = 28;
-      const axis = 42;
-      const gridW = (canvas.width - 16 - gap * (spaces.length - 1) - axis * spaces.length) / spaces.length;
-      const cell = gridW / size;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const angle = ((now / 4000) % 1) * Math.PI * 2;
-      spaces.forEach((space, index) => {
-        const originX = 8 + axis + index * (gridW + axis + gap);
-        const originY = 28;
-        ctx.fillStyle = "#e10600";
-        ctx.font = "600 16px Segoe UI, sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "alphabetic";
-        ctx.fillText(String(space.name).toUpperCase(), originX, 18);
-        ctx.font = "12px Segoe UI, sans-serif";
-        ctx.fillStyle = "#8a8a8a";
-        for (let n = 0; n < size; n++) {
-          const dec = (n / 10).toFixed(1);
-          ctx.textAlign = "center";
-          ctx.fillText(dec, originX + n * cell + cell / 2, originY + gridW + 16);
-          ctx.textAlign = "right";
-          ctx.textBaseline = "middle";
-          ctx.fillText(dec, originX - 6, originY + n * cell + cell / 2);
-          ctx.textBaseline = "alphabetic";
-        }
-        const marks = new Map();
-        entries.filter((entry) => entry.domain === space.domain).forEach((entry) => {
-          const key = entry.cellColumn + "," + entry.cellRow;
-          const label = marks.get(key) || "";
-          if (!label.includes(entry.mark)) marks.set(key, label + entry.mark);
-        });
-        space.cells.forEach((score, cellIndex) => {
-          const column = cellIndex % size;
-          const row = Math.floor(cellIndex / size);
-          const x = originX + column * cell;
-          const y = originY + row * cell;
-          if (score >= 0.9) {
-            ctx.fillStyle = "#e10600";
-            ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
-          } else if (score > 0.05) {
-            ctx.fillStyle = "rgba(225, 6, 0, " + (0.28 + score * 0.35) + ")";
-            ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
-          }
-          ctx.strokeStyle = "rgba(184, 184, 184, 0.7)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x, y, cell, cell);
-          if (score > 0.05) {
-            const mark = marks.get(column + "," + row) || "";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillStyle = "#fff";
-            if (mark) {
-              ctx.font = "600 13px Segoe UI, sans-serif";
-              ctx.fillText(mark, x + cell / 2, y + cell / 2 - 7);
-              ctx.font = "11px Segoe UI, sans-serif";
-              ctx.fillText(Number(score).toFixed(2), x + cell / 2, y + cell / 2 + 8);
-            } else {
-              ctx.font = "12px Segoe UI, sans-serif";
-              ctx.fillText(Number(score).toFixed(2), x + cell / 2, y + cell / 2);
-            }
-          }
-        });
-        const cx = originX + gridW / 2;
-        const cy = originY + gridW / 2;
+      const scale = 270;
+      const ox = canvas.width * 0.42;
+      const oy = canvas.height * 0.62;
+      const project = (x, y, z) => [
+        ox + (x - y) * 0.8660254 * scale,
+        oy + (x + y) * 0.5 * scale - z * scale
+      ];
+      const line = (a, b, color, width) => {
         ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.sin(angle) * gridW / 2, cy - Math.cos(angle) * gridW / 2);
-        ctx.strokeStyle = "#f2f2f2";
-        ctx.lineWidth = 1.5;
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
         ctx.stroke();
-        ctx.fillStyle = "#f2f2f2";
+      };
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const corner = (x, y, z) => project(x, y, z);
+      const outer = [];
+      const inner = [];
+      for (let i = 0; i < 8; i++) {
+        const x = (i & 1) ? 1 : 0;
+        const y = (i & 2) ? 1 : 0;
+        const z = (i & 4) ? 1 : 0;
+        outer.push(corner(x, y, z));
+        inner.push(corner(0.28 + x * 0.44, 0.28 + y * 0.44, 0.28 + z * 0.44));
+      }
+      for (let i = 0; i < 8; i++) {
+        for (let bit = 1; bit <= 4; bit *= 2) {
+          const j = i | bit;
+          if (j !== i) {
+            line(outer[i], outer[j], "rgba(184,184,184,0.9)", 1.4);
+            line(inner[i], inner[j], "rgba(242,242,242,0.55)", 1);
+          }
+        }
+        line(outer[i], inner[i], "rgba(184,184,184,0.45)", 1);
+      }
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillStyle = "#8a8a8a";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let n = 0; n <= 11; n++) {
+        const t = n / 11;
+        const dec = (n / 10).toFixed(1);
+        line(project(t, 0, 0), project(t, 1, 0), "rgba(184,184,184,0.28)", 1);
+        line(project(0, t, 0), project(1, t, 0), "rgba(184,184,184,0.28)", 1);
+        if (n % 2 === 0 || n === 11) {
+          const xl = project(t, -0.06, 0);
+          const yl = project(-0.06, t, 0);
+          ctx.fillText(dec, xl[0], xl[1]);
+          ctx.fillText(dec, yl[0], yl[1]);
+        }
+      }
+      [["SEA", 0.16], ["GROUND", 0.5], ["AIR", 0.84]].forEach(([name, z]) => {
+        line(project(0, 0, z), project(1, 0, z), "rgba(225,6,0,0.22)", 1);
+        line(project(1, 0, z), project(1, 1, z), "rgba(225,6,0,0.22)", 1);
+        line(project(1, 1, z), project(0, 1, z), "rgba(225,6,0,0.22)", 1);
+        line(project(0, 1, z), project(0, 0, z), "rgba(225,6,0,0.22)", 1);
+        const label = project(0, 1, z);
+        ctx.fillStyle = "#e10600";
+        ctx.textAlign = "right";
+        ctx.fillText(name, label[0] - 12, label[1]);
+      });
+      const xName = project(0.5, -0.14, 0);
+      const yName = project(-0.16, 0.5, 0);
+      const zName = project(-0.08, 0, 1.08);
+      const wName = project(0.22, 0.22, 0.9);
+      ctx.fillStyle = "#f2f2f2";
+      ctx.textAlign = "center";
+      ctx.fillText("X", xName[0], xName[1]);
+      ctx.fillText("Y", yName[0], yName[1]);
+      ctx.fillText("Z", zName[0], zName[1]);
+      ctx.fillText("W", wName[0], wName[1]);
+      const maxRange = 257.25;
+      const radius = Math.min(0.47, ((picture.echoRangeMeters || 0) / maxRange) * 0.5);
+      ctx.beginPath();
+      for (let step = 0; step <= 64; step++) {
+        const a = (step / 64) * Math.PI * 2;
+        const p = project(0.5 + Math.sin(a) * radius, 0.5 - Math.cos(a) * radius, 0.02);
+        if (step === 0) ctx.moveTo(p[0], p[1]);
+        else ctx.lineTo(p[0], p[1]);
+      }
+      ctx.strokeStyle = "#e10600";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      const angle = ((now / 4000) % 1) * Math.PI * 2;
+      line(project(0.5, 0.5, 0), project(0.5 + Math.sin(angle) * 0.5, 0.5 - Math.cos(angle) * 0.5, 0), "#f2f2f2", 1.5);
+      line(
+        project(0.5 + Math.sin(angle) * 0.5, 0.5 - Math.cos(angle) * 0.5, 0),
+        project(0.5 + Math.sin(angle) * 0.5, 0.5 - Math.cos(angle) * 0.5, 1),
+        "rgba(242,242,242,0.7)",
+        1
+      );
+      const railX = ox + scale * 1.15;
+      entries.forEach((entry, index) => {
+        const x = (entry.cellColumn + 0.5) / 12;
+        const y = (entry.cellRow + 0.5) / 12;
+        const z = spaceZ(entry.domain);
+        const spot = project(x, y, z);
+        const labelY = oy - scale * 0.95 + index * 22;
+        line(project(x, y, 0.02), spot, "rgba(242,242,242,0.35)", 1);
+        line(spot, [railX - 10, labelY], "rgba(184,184,184,0.4)", 1);
+        ctx.fillStyle = entry.pinned ? "#e10600" : "#f2f2f2";
         ctx.beginPath();
-        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.arc(spot[0], spot[1], entry.pinned ? 5 : 3.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = "600 13px Segoe UI, sans-serif";
+        const reading = entry.pinned ? "1.00" : "0.62";
+        ctx.fillText(entry.mark + " " + spaceWord(entry.domain) + "  " + reading, railX, labelY);
       });
       requestAnimationFrame(draw);
     }
@@ -259,7 +306,7 @@
       entries = picture.entries;
       const echo = picture.echoLevelDbfs + " dBFS at " + meters(picture.echoRangeMeters);
       document.querySelector("#board-meta").innerHTML =
-        "<b>AIRSPACE</b> · <b>GROUNDSPACE</b> · <b>SEASPACE</b> · " +
+        "4D box · X Y · Z sea, ground, air · W reading · " +
         entries.length + " identifiers · sample echo " + echo +
         " · Wi-Fi hidden " + picture.hiddenWifi +
         " · portals hidden " + picture.hiddenPortals +
