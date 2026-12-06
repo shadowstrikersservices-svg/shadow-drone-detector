@@ -8,9 +8,9 @@ BLE, Wi-Fi Remote ID, video-link fingerprinting, and A-GPS are not in this tree 
 
 Two modes. Sound that is only the PC speaker is not a detection. The microphone data after that rejection is always returned (`returnAcknowledged`), including when the residual is quiet.
 
-**Listen** does not play anything. Each frame is the microphone plus a loopback of the default speaker. When that loopback matches the mic, the copy is subtracted and `speakerPulseIgnored` is true. When it does not match, the mic is left alone. The residual samples come back either way.
+**Listen** is the desktop session: microphone plus a loopback of the default speaker. The speaker stays open, because Windows does not deliver loopback until playback has started. Listen itself does not play the microphone. When the loopback matches the mic, the copy is subtracted and `speakerPulseIgnored` is true. When it does not match, the mic is left alone. The residual samples come back either way.
 
-**Probe** plays a short chirp (25 ms, peak amplitude 0.9) and records about 1.5 s. The playback level is raised to full for that ping. The loopback marks when the chirp left the speaker. The direct speaker-to-mic copy — up to 5 ms, plus the chirp length, plus a 2 ms guard — is zeroed in the residual and is not a contact. The search after that blank reports `echoDelayMs`, `echoLevelDbfs`, `echoDetected`, and a coarse `rangeMeters` (`delay * 343 / 2`). If nothing comes back, `echoDetected` is false and the residual is still returned.
+**Probe** is that same session with a chirp mixed into the open speaker. The chirp is 25 ms at peak amplitude 0.9, and the recording is about 1.5 s. Playback starts before loopback is required, then the endpoint is raised to full for that ping. The loopback marks when the chirp left the speaker. If the loopback capture stays silent, the chirp is lined up from the microphone's direct hit, the same way the desktop app still returns a reading. The direct speaker-to-mic copy — up to 5 ms, plus the chirp length, plus a 2 ms guard — is zeroed in the residual and is not a contact. The search after that blank reports `echoDelayMs`, `echoLevelDbfs`, `echoDetected`, and a coarse `rangeMeters` (`delay * 343 / 2`). If nothing comes back, `echoDetected` is false and the residual is still returned.
 
 ### Run
 
