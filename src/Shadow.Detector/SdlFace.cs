@@ -23,6 +23,9 @@ static class SdlFace
             cancel.Cancel();
         };
 
+        if (Environment.GetEnvironmentVariable("SHADOW_SIM") != "1" && FbScreen.Run(session, cancel))
+            return 0;
+
         if (!Open(out var window, out var renderer))
         {
             Console.Error.WriteLine("No SDL display. The probe is still running in the log.");
@@ -42,21 +45,26 @@ static class SdlFace
             }
         }
 
-        _ = Task.Run(async () =>
+        if (Environment.GetEnvironmentVariable("SHADOW_SIM") == "1")
+            StartSim(cancel.Token);
+        else
         {
-            try
+            _ = Task.Run(async () =>
             {
-                await session(cancel.Token);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                LiveBoard.Fail(ex.Message);
-                Console.Error.WriteLine(ex.Message);
-            }
-        });
+                try
+                {
+                    await session(cancel.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    LiveBoard.Fail(ex.Message);
+                    Console.Error.WriteLine(ex.Message);
+                }
+            });
+        }
 
         var frame = new byte[56];
         var quit = false;
@@ -83,6 +91,42 @@ static class SdlFace
         return 0;
     }
 
+    static void StartSim(CancellationToken cancel)
+    {
+        _ = Task.Run(async () =>
+        {
+            var step = 0;
+            while (!cancel.IsCancellationRequested)
+            {
+                var range = 50 + 70 * (0.5 + 0.5 * Math.Sin(step / 8.0));
+                LiveBoard.Post(new RadarPicture
+                {
+                    Drones =
+                    [
+                        new DroneModel
+                        {
+                            Name = "DJI-Mavic-42",
+                            ApId = "DJI-Mavic-42  60:60:1F:11:22:33",
+                            SizeClass = "large",
+                            WingspanMeters = 0.9,
+                            Rotors = 4,
+                            RangeMeters = range,
+                            Why = "wifi access point",
+                            Signal = -58,
+                            Pinned = true
+                        }
+                    ],
+                    HiddenWifi = 1,
+                    HiddenPortals = 0,
+                    EchoDetected = true,
+                    EchoRangeMeters = range
+                }, $"SONAR {range:0} M");
+                step++;
+                await Task.Delay(500, cancel);
+            }
+        }, cancel);
+    }
+
     static bool Open(out IntPtr window, out IntPtr renderer)
     {
         window = IntPtr.Zero;
@@ -98,14 +142,21 @@ static class SdlFace
                 Environment.SetEnvironmentVariable("SDL_VIDEODRIVER", driver);
 
             if (SDL_Init(InitVideo) != 0)
+            {
+                Console.Error.WriteLine($"SDL_Init {driver}: {SDL_GetError()}");
                 continue;
+            }
 
-            window = SDL_CreateWindow("Shadow Drone Detector", 0, 0, 0, 0, WindowFullscreen);
+            // RG35XX+ panel is 640x480. A 0x0 fullscreen window is rejected by kmsdrm.
+            window = SDL_CreateWindow("Shadow Drone Detector", 0x2FFF0000, 0x2FFF0000, 640, 480, 0);
             if (window == IntPtr.Zero)
             {
+                Console.Error.WriteLine($"Window failed on {driver}: {SDL_GetError()}");
                 SDL_Quit();
                 continue;
             }
+
+            SDL_SetWindowFullscreen(window, WindowFullscreen);
 
             renderer = SDL_CreateRenderer(window, -1, 2);
             if (renderer == IntPtr.Zero)
@@ -125,21 +176,32 @@ static class SdlFace
         return false;
     }
 
+    static IntPtr _texture;
+
     static void Draw(IntPtr renderer)
     {
-        if (SDL_GetRendererOutputSize(renderer, out var width, out var height) != 0 || width < 64 || height < 64)
+        var pixels = PanelImage.Render();
+        if (_texture == IntPtr.Zero)
+            _texture = SDL_CreateTexture(renderer, 0x16362004, 1, PanelImage.Width, PanelImage.Height);
+        var pin = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
         {
-            width = 640;
-            height = 480;
+            SDL_UpdateTexture(_texture, IntPtr.Zero, pin.AddrOfPinnedObject(), PanelImage.Width * 4);
+        }
+        finally
+        {
+            pin.Free();
         }
 
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
+        SDL_GetRendererOutputSize(renderer, out var width, out var height);
+        if (width < 64 || height < 64)
+        {
+            width = PanelImage.Width;
+            height = PanelImage.Height;
+        }
 
-        var picture = LiveBoard.Picture;
-        var radarWidth = (int)(width * 0.62);
-        DrawBox(renderer, radarWidth, height, picture);
-        DrawFeed(renderer, radarWidth, width, height, picture);
+        var dest = new SdlRect { X = 0, Y = 0, W = width, H = height };
+        SDL_RenderCopy(renderer, _texture, IntPtr.Zero, ref dest);
     }
 
     static void DrawBox(IntPtr renderer, int width, int height, RadarPicture picture)
@@ -284,7 +346,7 @@ static class SdlFace
         }
     }
 
-    static readonly Dictionary<char, byte[]> Glyphs = BuildGlyphs();
+    internal static readonly Dictionary<char, byte[]> Glyphs = BuildGlyphs();
 
     static Dictionary<char, byte[]> BuildGlyphs()
     {
@@ -353,6 +415,9 @@ static class SdlFace
     [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_DestroyWindow")]
     static extern void SDL_DestroyWindow(IntPtr window);
 
+    [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_SetWindowFullscreen")]
+    static extern int SDL_SetWindowFullscreen(IntPtr window, uint flags);
+
     [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_CreateRenderer")]
     static extern IntPtr SDL_CreateRenderer(IntPtr window, int index, uint flags);
 
@@ -373,6 +438,15 @@ static class SdlFace
 
     [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_RenderPresent")]
     static extern void SDL_RenderPresent(IntPtr renderer);
+
+    [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_CreateTexture")]
+    static extern IntPtr SDL_CreateTexture(IntPtr renderer, uint format, int access, int w, int h);
+
+    [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_UpdateTexture")]
+    static extern int SDL_UpdateTexture(IntPtr texture, IntPtr rect, IntPtr pixels, int pitch);
+
+    [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_RenderCopy")]
+    static extern int SDL_RenderCopy(IntPtr renderer, IntPtr texture, IntPtr src, ref SdlRect dest);
 
     [DllImport("libSDL2-2.0.so.0", EntryPoint = "SDL_PollEvent")]
     static extern int SDL_PollEvent(byte[] @event);

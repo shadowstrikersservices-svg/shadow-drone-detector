@@ -8,7 +8,7 @@
   "items_opt": null,
   "attr": {
     "title": "Shadow Drone Detector",
-    "desc": "Listen and probe detector. The chirp repeats every 3 seconds. The speed slider, camera and radio, and local time, weather, and events are in the Windows app. This handheld port runs the Linux probe on the device's own speaker and mic.",
+    "desc": "Anbernic RG35XX+ detector for KNULLI. No browser. The 640x480 panel shows the 5D box, sonar, and radio. The chirp repeats every 3 seconds.",
     "inst": "Ready to run on aarch64. Needs PulseAudio or PipeWire. No SDR dongle is used unless one is plugged in. Copy this zip into PortMaster and install it.",
     "genres": [
       "utility"
