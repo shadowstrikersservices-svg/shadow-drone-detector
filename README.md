@@ -39,7 +39,7 @@ dotnet publish src/Shadow.Detector.Android -c Release -f net8.0-android -r andro
 
 The phone app needs the microphone permission. The probe chirp is audible and short.
 
-The radar is one 4D box. X and Y are the decimal board, labeled 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading, 0.40 for the ping and 1.00 when a contact is pinned. The inner cube is that fourth axis. Colors are red, black, grey, silver, chrome, and white. Identifier pictures keep the model’s own color. The Windows and Android boards still draw the turning schematic. The web node below is the place to see each model’s picture next to its readings.
+The radar is one 4D box. X and Y are the decimal board, labeled 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading, 0.40 for the ping and 1.00 when a contact is pinned. The inner cube is that fourth axis. Colors are red, black, grey, silver, chrome, and white. Identifier models and their cells are not drawn on the box. The Windows and Android boards still draw the turning schematic for a live contact. The web node below keeps each model’s picture with its readings, without a cell.
 
 ## Identifier node
 
