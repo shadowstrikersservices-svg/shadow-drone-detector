@@ -267,6 +267,20 @@
     </div>
   </section>
 
+  <section id="feeds" style="margin-top:14px;display:flex;align-items:stretch;min-height:280px">
+    <div id="cameraPane" style="flex:1 1 50%;min-width:180px;background:#000;border:1px solid #8A8A8A;border-radius:12px;padding:12px">
+      <h2 style="margin:0 0 8px;color:#E10600;letter-spacing:.14em;font-size:13px">CAMERA FEED</h2>
+      <button type="button" onclick="openCamera()">Open camera</button>
+      <div id="cameraNote" style="color:#8A8A8A;font-size:12px;margin-top:6px">PC camera is off. The picture is not saved.</div>
+      <video id="cameraView" autoplay playsinline muted style="width:100%;max-height:360px;background:#000;margin-top:8px"></video>
+    </div>
+    <div id="feedSplit" title="Drag" style="flex:0 0 10px;cursor:col-resize;background:#8A8A8A;border-radius:6px;margin:0 6px"></div>
+    <div id="radioPane" style="flex:1 1 50%;min-width:180px;background:#000;border:1px solid #8A8A8A;border-radius:12px;padding:12px">
+      <h2 style="margin:0 0 8px;color:#E10600;letter-spacing:.14em;font-size:13px">RADIO FEED</h2>
+      <div id="radioFeed" style="color:#fff;font-size:13px;line-height:1.45">PC radio is quiet.</div>
+    </div>
+  </section>
+
   <section class="stats">
     <div class="stat alarm"><div class="corner">◎</div><div class="label">Remote ID contacts</div><div class="value" id="sDrones">0</div><div class="hint" id="sDronesHint">none in range</div></div>
     <div class="stat ok"><div class="corner">◉</div><div class="label">Active now</div><div class="value" id="sActive">0</div><div class="hint">last 45 seconds</div></div>
@@ -356,8 +370,45 @@
 <script>
 let radarState={contacts:[],pingSpeed:0.68,echoSensitivity:0.55,echoDetected:false,echoRangeMeters:null,route:"",sweepMs:3008};
 let barsReady=false;
+async function openCamera(){
+  const video=$("cameraView");
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+    video.srcObject=stream;
+    $("cameraNote").textContent="Live PC camera. The picture stays here and is not saved.";
+  }catch(e){
+    $("cameraNote").textContent="No camera on this PC.";
+  }
+}
+(function enableFeedDrag(){
+  const split=document.getElementById("feedSplit"), camera=document.getElementById("cameraPane"), row=document.getElementById("feeds");
+  if(!split||!camera||!row)return;
+  split.addEventListener("pointerdown", event=>{
+    event.preventDefault();
+    const startX=event.clientX, startW=camera.getBoundingClientRect().width, total=row.getBoundingClientRect().width;
+    function move(ev){
+      const next=Math.max(180, Math.min(total-190, startW+(ev.clientX-startX)));
+      camera.style.flex=`0 0 ${next}px`;
+    }
+    function up(){
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+})();
+function renderRadio(radar){
+  const el=$("radioFeed");
+  if(!el)return;
+  const items=(radar&&radar.contacts)||[];
+  const echo=radar&&radar.echoDetected?`echo ${radar.echoRangeMeters??"—"} m`:"echo quiet";
+  const lines=[echo].concat(items.length?items.map(c=>`${c.word||"possible drone"}   ${c.signal??"—"} dBm   ${c.range_m??"—"} m   ${c.ssid||""}`):["No radio hit yet."]);
+  el.innerHTML=lines.map(line=>`<div>${esc(line)}</div>`).join("");
+}
 function noteRadar(radar){
   radarState=radar||radarState;
+  renderRadio(radarState);
   const route=$("boxRoute");
   if(route&&radar&&radar.route)route.textContent=radar.route;
   if(!barsReady&&radar){

@@ -159,9 +159,117 @@ sealed class RadarForm : Form
         BackColor = Color.FromArgb(0, 0, 0);
         DoubleBuffered = true;
         BuildDetectorPanel();
+        BuildTabs();
         var timer = new System.Windows.Forms.Timer { Interval = 33 };
-        timer.Tick += (_, _) => Invalidate();
+        timer.Tick += (_, _) =>
+        {
+            _radar?.Invalidate();
+            Invalidate();
+        };
         timer.Start();
+    }
+
+    private RadarCanvas? _radar;
+    private CameraAndRadio? _feeds;
+    private Size _paintSize;
+
+    private void BuildTabs()
+    {
+        var tabs = new TabControl
+        {
+            Dock = DockStyle.Fill,
+            Appearance = TabAppearance.Normal
+        };
+        var radarPage = new TabPage("Radar") { BackColor = Color.Black, ForeColor = Color.White };
+        var feedsPage = new TabPage("Camera and radio") { BackColor = Color.Black, ForeColor = Color.White };
+        _radar = new RadarCanvas(this);
+        radarPage.Controls.Add(_radar);
+        if (_detector != null)
+        {
+            Controls.Remove(_detector);
+            radarPage.Controls.Add(_detector);
+        }
+
+        _feeds = new CameraAndRadio();
+        feedsPage.Controls.Add(_feeds);
+        tabs.TabPages.Add(radarPage);
+        tabs.TabPages.Add(feedsPage);
+        EnableTabDrag(tabs);
+        Controls.Add(tabs);
+    }
+
+    private void EnableTabDrag(TabControl tabs)
+    {
+        var dragIndex = -1;
+        var start = Point.Empty;
+        tabs.MouseDown += (_, e) =>
+        {
+            dragIndex = TabAt(tabs, e.Location);
+            start = e.Location;
+        };
+        tabs.MouseMove += (_, e) =>
+        {
+            if (dragIndex < 0 || e.Button != MouseButtons.Left)
+                return;
+
+            var over = TabAt(tabs, e.Location);
+            if (over >= 0 && over != dragIndex)
+            {
+                var moving = tabs.TabPages[dragIndex];
+                tabs.TabPages.RemoveAt(dragIndex);
+                tabs.TabPages.Insert(over, moving);
+                tabs.SelectedIndex = over;
+                dragIndex = over;
+                start = e.Location;
+                return;
+            }
+
+            if (e.Y > tabs.ItemSize.Height + 28 && Math.Abs(e.Y - start.Y) > 28)
+            {
+                var moving = tabs.TabPages[dragIndex];
+                dragIndex = -1;
+                FloatTab(tabs, moving, tabs.PointToScreen(e.Location));
+            }
+        };
+        tabs.MouseUp += (_, _) => dragIndex = -1;
+    }
+
+    private void FloatTab(TabControl tabs, TabPage page, Point screen)
+    {
+        tabs.TabPages.Remove(page);
+        var host = new Form
+        {
+            Text = page.Text,
+            BackColor = Color.Black,
+            ForeColor = Color.White,
+            StartPosition = FormStartPosition.Manual,
+            ClientSize = new Size(980, 640),
+            Location = new Point(screen.X - 80, screen.Y - 24),
+            FormBorderStyle = FormBorderStyle.Sizable
+        };
+        page.Dock = DockStyle.Fill;
+        host.Controls.Add(page);
+        host.FormClosed += (_, _) =>
+        {
+            if (page.IsDisposed || tabs.IsDisposed)
+                return;
+            host.Controls.Remove(page);
+            if (!tabs.TabPages.Contains(page))
+                tabs.TabPages.Add(page);
+            tabs.SelectedTab = page;
+        };
+        host.Show(this);
+    }
+
+    private static int TabAt(TabControl tabs, Point point)
+    {
+        for (var i = 0; i < tabs.TabPages.Count; i++)
+        {
+            if (tabs.GetTabRect(i).Contains(point))
+                return i;
+        }
+
+        return -1;
     }
 
     private Panel? _detector;
@@ -483,6 +591,7 @@ sealed class RadarForm : Form
                 _feedList.Items.RemoveAt(_feedList.Items.Count - 1);
         }
 
+        _feeds?.Show(picture);
         Invalidate();
     }
 
@@ -569,7 +678,12 @@ sealed class RadarForm : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        var canvas = e.Graphics;
+        PaintRadar(e.Graphics, new Size(RadarWidth, ClientSize.Height));
+    }
+
+    internal void PaintRadar(Graphics canvas, Size view)
+    {
+        _paintSize = view;
         canvas.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var echoPen = new Pen(Color.FromArgb(225, 6, 0), 2);
         using var sweep = new Pen(Color.FromArgb(242, 242, 242), 3);
@@ -586,7 +700,7 @@ sealed class RadarForm : Form
         using var gridPen = new Pen(Color.FromArgb(70, 184, 184, 184), 1);
         using var layerPen = new Pen(Color.FromArgb(110, 225, 6, 0), 1);
         using var decimalFont = new Font("Segoe UI", 8f);
-        int radarWidth = RadarWidth;
+        int radarWidth = view.Width;
         float scale = 220f;
         float ox = radarWidth * 0.34f;
         float oy = 360f;
@@ -732,7 +846,7 @@ sealed class RadarForm : Form
     {
         DrawBars(canvas, font, brush);
         if (!string.IsNullOrWhiteSpace(_route))
-            canvas.DrawString(_route, font, brush, 24, ClientSize.Height - 24);
+            canvas.DrawString(_route, font, brush, 24, _paintSize.Height - 24);
     }
 
     private void DrawBars(Graphics canvas, Font font, Brush dim)
@@ -742,9 +856,9 @@ sealed class RadarForm : Form
         using var knob = new SolidBrush(Color.FromArgb(242, 242, 242));
         using var label = new SolidBrush(Color.FromArgb(255, 255, 255));
         double seconds = AcousticSensor.PingInterval(_pingSpeed).TotalSeconds;
-        DrawOneBar(canvas, font, dim, label, track, fill, knob, "SPEED", $"{seconds:0.0} s", _pingSpeed, ClientSize.Height - 96, ref _speedBar);
-        DrawOneBar(canvas, font, dim, label, track, fill, knob, "ECHO SENSITIVITY", $"{_echoSensitivity * 100:0}%", _echoSensitivity, ClientSize.Height - 58, ref _senseBar);
-        canvas.DrawString("Mic gain stays on the jack.", font, dim, 470, ClientSize.Height - 78);
+        DrawOneBar(canvas, font, dim, label, track, fill, knob, "SPEED", $"{seconds:0.0} s", _pingSpeed, _paintSize.Height - 96, ref _speedBar);
+        DrawOneBar(canvas, font, dim, label, track, fill, knob, "ECHO SENSITIVITY", $"{_echoSensitivity * 100:0}%", _echoSensitivity, _paintSize.Height - 58, ref _senseBar);
+        canvas.DrawString("Mic gain stays on the jack.", font, dim, 470, _paintSize.Height - 78);
     }
 
     private static void DrawOneBar(
@@ -774,7 +888,7 @@ sealed class RadarForm : Form
 
     private void DrawContactCards(Graphics canvas, Func<float, float, float, PointF> project, Brush accent, Brush title, Brush dim, Font font)
     {
-        float cardX = RadarWidth - 372f;
+        float cardX = _paintSize.Width - 372f;
         float cardY = 36f;
         const float cardW = 348f;
         const float cardH = 112f;
@@ -847,6 +961,226 @@ sealed class RadarForm : Form
         if (domain.Equals("land", StringComparison.OrdinalIgnoreCase))
             return "GROUND";
         return "AIR";
+    }
+
+    private sealed class RadarCanvas : Panel
+    {
+        private readonly RadarForm _owner;
+
+        public RadarCanvas(RadarForm owner)
+        {
+            _owner = owner;
+            Dock = DockStyle.Fill;
+            BackColor = Color.Black;
+            DoubleBuffered = true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            _owner.PaintRadar(e.Graphics, ClientSize);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            _owner.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            _owner.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _owner.OnMouseUp(e);
+        }
+    }
+
+    /// <summary>
+    /// The PC camera and the PC radio, side by side. The picture stays on this machine.
+    /// </summary>
+    private sealed class CameraAndRadio : SplitContainer
+    {
+        private readonly Panel _preview;
+        private readonly Label _cameraStatus;
+        private readonly ListBox _radio;
+        private IntPtr _capture;
+
+        public CameraAndRadio()
+        {
+            Dock = DockStyle.Fill;
+            Orientation = Orientation.Vertical;
+            SplitterWidth = 8;
+            BackColor = Color.FromArgb(184, 184, 184);
+            Panel1.BackColor = Color.Black;
+            Panel2.BackColor = Color.Black;
+
+            var camera = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            var cameraTitle = new Label
+            {
+                Text = "CAMERA FEED",
+                Dock = DockStyle.Top,
+                Height = 28,
+                ForeColor = Color.FromArgb(225, 6, 0),
+                BackColor = Color.Black,
+                Font = new Font("Segoe UI", 12f, FontStyle.Bold)
+            };
+            var open = new Button
+            {
+                Text = "Open camera",
+                Dock = DockStyle.Top,
+                Height = 32,
+                FlatStyle = FlatStyle.Flat,
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(20, 20, 20)
+            };
+            open.Click += (_, _) => OpenCamera();
+            _cameraStatus = new Label
+            {
+                Text = "PC camera is off. The picture is not saved.",
+                Dock = DockStyle.Top,
+                Height = 24,
+                ForeColor = Color.FromArgb(184, 184, 184),
+                BackColor = Color.Black
+            };
+            _preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            camera.Controls.Add(_preview);
+            camera.Controls.Add(_cameraStatus);
+            camera.Controls.Add(open);
+            camera.Controls.Add(cameraTitle);
+
+            var radio = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            var radioTitle = new Label
+            {
+                Text = "RADIO FEED",
+                Dock = DockStyle.Top,
+                Height = 28,
+                ForeColor = Color.FromArgb(225, 6, 0),
+                BackColor = Color.Black,
+                Font = new Font("Segoe UI", 12f, FontStyle.Bold)
+            };
+            _radio = new ListBox
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.Black,
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.None,
+                Font = new Font("Segoe UI", 11f)
+            };
+            _radio.Items.Add("PC radio is quiet.");
+            radio.Controls.Add(_radio);
+            radio.Controls.Add(radioTitle);
+
+            Panel1.Controls.Add(camera);
+            Panel2.Controls.Add(radio);
+            SplitterMoved += (_, _) => PlaceCamera();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (Width > SplitterWidth)
+                SplitterDistance = Math.Max(160, Width / 2);
+        }
+
+        public void Show(RadarPicture picture)
+        {
+            _radio.BeginUpdate();
+            _radio.Items.Clear();
+            var echo = picture.EchoDetected
+                ? $"echo {picture.EchoRangeMeters:0} m"
+                : "echo quiet";
+            _radio.Items.Add(echo);
+            if (picture.Drones.Count == 0)
+                _radio.Items.Add("No radio hit yet.");
+            foreach (var drone in picture.Drones)
+            {
+                var word = drone.Why.Contains("wifi", StringComparison.OrdinalIgnoreCase)
+                    || drone.Why.Contains("access point", StringComparison.OrdinalIgnoreCase)
+                    ? "possible drone"
+                    : DroneRadar.PictureWord(drone.Kind);
+                var range = drone.RangeMeters is double meters ? $"{meters:0} m" : "range open";
+                _radio.Items.Add($"{word}   {drone.Signal} dBm   {range}   {drone.Name}");
+            }
+
+            _radio.EndUpdate();
+        }
+
+        private void OpenCamera()
+        {
+            if (_capture != IntPtr.Zero)
+                return;
+
+            _capture = capCreateCaptureWindow(
+                "shadow-camera",
+                WS_CHILD | WS_VISIBLE,
+                0,
+                0,
+                Math.Max(_preview.Width, 320),
+                Math.Max(_preview.Height, 240),
+                _preview.Handle,
+                0);
+            if (_capture == IntPtr.Zero || SendMessage(_capture, WM_CAP_DRIVER_CONNECT, 0, 0) == IntPtr.Zero)
+            {
+                CloseCamera();
+                _cameraStatus.Text = "No camera on this PC.";
+                return;
+            }
+
+            SendMessage(_capture, WM_CAP_SET_PREVIEWRATE, 33, 0);
+            SendMessage(_capture, WM_CAP_SET_PREVIEW, 1, 0);
+            _cameraStatus.Text = "Live PC camera. The picture stays here and is not saved.";
+        }
+
+        protected override void OnResize(EventArgs eventArgs)
+        {
+            base.OnResize(eventArgs);
+            PlaceCamera();
+        }
+
+        private void PlaceCamera()
+        {
+            if (_capture != IntPtr.Zero)
+                MoveWindow(_capture, 0, 0, Math.Max(_preview.Width, 1), Math.Max(_preview.Height, 1), true);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            CloseCamera();
+            base.Dispose(disposing);
+        }
+
+        private void CloseCamera()
+        {
+            if (_capture == IntPtr.Zero)
+                return;
+
+            SendMessage(_capture, WM_CAP_DRIVER_DISCONNECT, 0, 0);
+            DestroyWindow(_capture);
+            _capture = IntPtr.Zero;
+        }
+
+        private const int WS_CHILD = 0x40000000;
+        private const int WS_VISIBLE = 0x10000000;
+        private const int WM_CAP_START = 0x400;
+        private const int WM_CAP_DRIVER_CONNECT = WM_CAP_START + 10;
+        private const int WM_CAP_DRIVER_DISCONNECT = WM_CAP_START + 11;
+        private const int WM_CAP_SET_PREVIEW = WM_CAP_START + 50;
+        private const int WM_CAP_SET_PREVIEWRATE = WM_CAP_START + 52;
+
+        [System.Runtime.InteropServices.DllImport("avicap32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr capCreateCaptureWindow(
+            string title, int style, int x, int y, int width, int height, IntPtr parent, int id);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr window, int message, int wparam, int lparam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool DestroyWindow(IntPtr window);
     }
 }
 
