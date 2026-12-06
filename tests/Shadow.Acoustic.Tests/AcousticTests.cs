@@ -164,7 +164,7 @@ public class AcousticTests
 
         Assert.Equal(6, AcousticSensor.PingInterval(0).TotalSeconds, precision: 2);
         Assert.Equal(1.6, AcousticSensor.PingInterval(1).TotalSeconds, precision: 2);
-        Assert.InRange(AcousticSensor.PingInterval(0.68).TotalSeconds, 2.9, 3.1);
+        Assert.Equal(3, AcousticSensor.PingInterval(AcousticSensor.DefaultPingSpeed).TotalSeconds, precision: 3);
 
         var pulse = _sensor.CreatePulse();
         var (mic, loopback, _) = Recording(pulse, directScale: 0.8f, echoScale: 0.25f);

@@ -120,7 +120,7 @@ public static class RadarHost
         get
         {
             var form = _form;
-            return form == null || form.IsDisposed ? 0.68 : form.PingSpeed;
+            return form == null || form.IsDisposed ? AcousticSensor.DefaultPingSpeed : form.PingSpeed;
         }
     }
 
@@ -137,7 +137,7 @@ public static class RadarHost
 sealed class RadarForm : Form
 {
     private string _route = "AUX speaker and mic jack, shared with other tools";
-    private float _pingSpeed = 0.68f;
+    private float _pingSpeed = (float)AcousticSensor.DefaultPingSpeed;
     private float _echoSensitivity = 0.55f;
     private Rectangle _speedBar;
     private Rectangle _senseBar;
@@ -424,7 +424,7 @@ sealed class RadarForm : Form
         using var knob = new SolidBrush(Color.FromArgb(242, 242, 242));
         using var label = new SolidBrush(Color.FromArgb(255, 255, 255));
         double seconds = AcousticSensor.PingInterval(_pingSpeed).TotalSeconds;
-        DrawOneBar(canvas, font, dim, label, track, fill, knob, "PING SPEED", $"{seconds:0.0} s", _pingSpeed, ClientSize.Height - 96, ref _speedBar);
+        DrawOneBar(canvas, font, dim, label, track, fill, knob, "SPEED", $"{seconds:0.0} s", _pingSpeed, ClientSize.Height - 96, ref _speedBar);
         DrawOneBar(canvas, font, dim, label, track, fill, knob, "ECHO SENSITIVITY", $"{_echoSensitivity * 100:0}%", _echoSensitivity, ClientSize.Height - 58, ref _senseBar);
         canvas.DrawString("Mic gain stays on the jack.", font, dim, 470, ClientSize.Height - 78);
     }

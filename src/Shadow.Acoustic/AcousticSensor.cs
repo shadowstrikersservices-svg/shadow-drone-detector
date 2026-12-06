@@ -20,6 +20,11 @@ public sealed class AcousticSensor
     public float EchoMatchFloor =>
         (float)(0.85 - Math.Clamp(EchoSensitivity, 0, 1) * 0.64);
 
+    /// <summary>
+    /// Slider position for a chirp every 3 seconds. 0 is 6.0 s, 1 is 1.6 s.
+    /// </summary>
+    public const double DefaultPingSpeed = (6000d - 3000d) / 4400d;
+
     public static TimeSpan PingInterval(double speed)
     {
         double span = Math.Clamp(speed, 0, 1);

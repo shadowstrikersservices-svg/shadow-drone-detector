@@ -98,7 +98,7 @@ class OneToolTests(unittest.TestCase):
         names = " ".join(item["ssid"] for item in radar["contacts"])
         self.assertNotIn("Starbucks", names)
         self.assertTrue(radar["echoDetected"])
-        self.assertAlmostEqual(radar["pingIntervalMs"], 3008, delta=2)
+        self.assertAlmostEqual(radar["pingIntervalMs"], 3000, delta=1)
 
     def test_dashboard_serves_the_box_and_accepts_the_windows_radar(self) -> None:
         engine = DetectorEngine(demo=True)

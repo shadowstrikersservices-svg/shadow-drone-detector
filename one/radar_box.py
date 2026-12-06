@@ -61,7 +61,7 @@ class RadarBoard:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self.ping_speed = 0.68
+        self.ping_speed = (6000 - 3000) / 4400
         self.echo_sensitivity = 0.55
         self.echo_detected = False
         self.echo_meters: float | None = None

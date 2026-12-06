@@ -68,7 +68,7 @@ async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken
         while (!cancel.IsCancellationRequested)
         {
             var started = DateTime.UtcNow;
-            double pingSpeed = 0.68;
+            double pingSpeed = AcousticSensor.DefaultPingSpeed;
 #if WINDOWS
             pingSpeed = RadarHost.PingSpeed;
             session.SetEchoSensitivity(RadarHost.EchoSensitivity);
