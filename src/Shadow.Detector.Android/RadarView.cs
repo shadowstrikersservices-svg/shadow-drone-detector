@@ -85,14 +85,25 @@ public sealed class RadarView : View
         _ring.Color = Color.ParseColor("#B8B8B8");
         _ring.Alpha = 255;
         canvas.DrawRect(left, top, width - 12, top + boxHeight, _ring);
-        canvas.DrawText("4D BOX", left + 16, top + 32, _label);
+        canvas.DrawText("5D BOX", left + 16, top + 32, _label);
 
         float scale = width * 0.24f;
         float ox = width * 0.40f;
         float oy = top + boxHeight * 0.62f;
-        PointF Project(float x, float y, float z) => new(
-            ox + (x - y) * 0.8660254f * scale,
-            oy + (x + y) * 0.5f * scale - z * scale);
+        const int turnMs = 16_000;
+        double turn = (DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond % turnMs) / (double)turnMs * Math.PI * 2;
+        float cos = (float)Math.Cos(turn);
+        float sin = (float)Math.Sin(turn);
+        PointF Project(float x, float y, float z)
+        {
+            float dx = x - 0.5f;
+            float dy = y - 0.5f;
+            float xr = 0.5f + dx * cos - dy * sin;
+            float yr = 0.5f + dx * sin + dy * cos;
+            return new(
+                ox + (xr - yr) * 0.8660254f * scale,
+                oy + (xr + yr) * 0.5f * scale - z * scale);
+        }
 
         var outer = new PointF[8];
         var inner = new PointF[8];
@@ -143,6 +154,15 @@ public sealed class RadarView : View
             canvas.DrawText(dec, yl.X - 16, yl.Y, _dim);
         }
 
+        for (int n = 0; n <= 11; n += 2)
+        {
+            float t = n / 11f;
+            canvas.DrawLine(Project(t, 0, 0).X, Project(t, 0, 0).Y, Project(t, 0, 1).X, Project(t, 0, 1).Y, _ring);
+            canvas.DrawLine(Project(0, t, 0).X, Project(0, t, 0).Y, Project(0, t, 1).X, Project(0, t, 1).Y, _ring);
+            canvas.DrawLine(Project(t, 0, 1).X, Project(t, 0, 1).Y, Project(t, 1, 1).X, Project(t, 1, 1).Y, _ring);
+            canvas.DrawLine(Project(0, t, 1).X, Project(0, t, 1).Y, Project(1, t, 1).X, Project(1, t, 1).Y, _ring);
+        }
+
         _blip.SetStyle(Paint.Style.Stroke);
         _blip.StrokeWidth = 2;
         _label.TextSize = 22;
@@ -184,6 +204,9 @@ public sealed class RadarView : View
         _sweep.Alpha = 255;
         canvas.DrawLine(floor.X, floor.Y, tip.X, tip.Y, _sweep);
         canvas.DrawLine(tip.X, tip.Y, raised.X, raised.Y, _sweep);
+        var crown = Project(0.5f, 0.5f, 1);
+        canvas.DrawLine(raised.X, raised.Y, crown.X, crown.Y, _sweep);
+        canvas.DrawText("V", raised.X + 8, raised.Y, _text);
 
         _text.TextSize = 20;
         float railX = Math.Min(width - 150, ox + scale * 1.25f);

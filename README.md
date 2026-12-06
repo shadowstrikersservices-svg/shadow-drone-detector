@@ -50,7 +50,7 @@ Double-click `shadow-detector-win-x64.exe` to open the radar. It probes on its o
 
 The phone app needs the microphone permission. The probe chirp is audible and short.
 
-The radar is one 4D box. X and Y are the decimal board, labeled 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading, 0.40 for the ping and 1.00 when a contact is pinned. The inner cube is that fourth axis. Colors are red, black, grey, silver, chrome, and white. Identifier models and their cells are not drawn on the box. The Windows and Android boards still draw the turning schematic for a live contact. The web node below keeps each model’s picture with its readings, without a cell.
+The radar is one 5D box. X and Y are the decimal matrix, labeled 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading, 0.40 for the ping and 1.00 when a contact is pinned. The inner cube is that fourth axis. V is the fifth axis: the matrix turns through a full circle about every 16 seconds, and the ping plane sweeps inside it. Colors are red, black, grey, silver, chrome, and white. Identifier models and their cells are not drawn on the box. The Windows and Android boards still draw the turning schematic for a live contact. The web node below keeps each model’s picture with its readings, without a cell.
 
 ## Identifier node
 

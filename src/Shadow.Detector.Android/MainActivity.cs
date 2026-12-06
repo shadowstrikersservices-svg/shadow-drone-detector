@@ -51,7 +51,7 @@ public class MainActivity : Activity
 
         layout.AddView(new TextView(this)
         {
-            Text = "Shadow Detector 1.5. One 4D box radar. X and Y are the decimal board, Z is sea, ground, and air, W is the reading. Drones, mesh on drones, balloons, planes, jets, and land, sea, and military vehicles."
+            Text = "Shadow Detector 1.5. One 5D box radar. The matrix turns. X and Y are the decimal grid, Z is sea, ground, and air, W is the reading, V is the turn."
         });
         _status = new TextView(this) { Text = "Idle" };
         _meter = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal)

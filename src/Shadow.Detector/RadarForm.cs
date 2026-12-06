@@ -272,9 +272,20 @@ sealed class RadarForm : Form
         float scale = 168f;
         float ox = ClientSize.Width * 0.30f;
         float oy = 360f;
-        PointF Project(float x, float y, float z) => new(
-            ox + (x - y) * 0.8660254f * scale,
-            oy + (x + y) * 0.5f * scale - z * scale);
+        const int turnMs = 16_000;
+        double turn = (Environment.TickCount64 % turnMs) / (double)turnMs * Math.PI * 2;
+        float cos = (float)Math.Cos(turn);
+        float sin = (float)Math.Sin(turn);
+        PointF Project(float x, float y, float z)
+        {
+            float dx = x - 0.5f;
+            float dy = y - 0.5f;
+            float xr = 0.5f + dx * cos - dy * sin;
+            float yr = 0.5f + dx * sin + dy * cos;
+            return new(
+                ox + (xr - yr) * 0.8660254f * scale,
+                oy + (xr + yr) * 0.5f * scale - z * scale);
+        }
 
         var outer = new PointF[8];
         var inner = new PointF[8];
@@ -288,7 +299,7 @@ sealed class RadarForm : Form
         }
 
         canvas.DrawRectangle(boxPen, 16, 12, ClientSize.Width - 32, 640);
-        canvas.DrawString("4D BOX", small, blip, 28, 20);
+        canvas.DrawString("5D BOX", small, blip, 28, 20);
         for (int i = 0; i < 8; i++)
         {
             for (int bit = 1; bit <= 4; bit *= 2)
@@ -315,6 +326,17 @@ sealed class RadarForm : Form
             var yl = Project(-0.08f, t, 0);
             canvas.DrawString(dec, decimalFont, dim, xl.X - 12, xl.Y - 6);
             canvas.DrawString(dec, decimalFont, dim, yl.X - 16, yl.Y - 6);
+        }
+
+        for (int n = 0; n <= 11; n += 2)
+        {
+            float t = n / 11f;
+            canvas.DrawLine(gridPen, Project(t, 0, 0), Project(t, 0, 1));
+            canvas.DrawLine(gridPen, Project(0, t, 0), Project(0, t, 1));
+            canvas.DrawLine(gridPen, Project(t, 1, 0), Project(t, 1, 1));
+            canvas.DrawLine(gridPen, Project(1, t, 0), Project(1, t, 1));
+            canvas.DrawLine(gridPen, Project(t, 0, 1), Project(t, 1, 1));
+            canvas.DrawLine(gridPen, Project(0, t, 1), Project(1, t, 1));
         }
 
         foreach (var (name, z) in new[] { ("SEA", 0.16f), ("GROUND", 0.5f), ("AIR", 0.84f) })
@@ -346,10 +368,15 @@ sealed class RadarForm : Form
         int sweepMs = Math.Max(200, AcousticSensor.SweepMilliseconds(_pingSpeed));
         double sweepRadians = (Environment.TickCount64 % sweepMs) / (double)sweepMs * Math.PI * 2;
         var floor = Project(0.5f, 0.5f, 0);
-        var tip = Project(0.5f + 0.5f * (float)Math.Sin(sweepRadians), 0.5f - 0.5f * (float)Math.Cos(sweepRadians), 0);
-        var raised = Project(0.5f + 0.5f * (float)Math.Sin(sweepRadians), 0.5f - 0.5f * (float)Math.Cos(sweepRadians), 1);
+        var crown = Project(0.5f, 0.5f, 1);
+        float sx = 0.5f + 0.5f * (float)Math.Sin(sweepRadians);
+        float sy = 0.5f - 0.5f * (float)Math.Cos(sweepRadians);
+        var tip = Project(sx, sy, 0);
+        var raised = Project(sx, sy, 1);
         canvas.DrawLine(sweep, floor, tip);
         canvas.DrawLine(sweep, tip, raised);
+        canvas.DrawLine(sweep, raised, crown);
+        canvas.DrawString("V", small, title, raised.X + 8, raised.Y - 8);
 
         DrawContactCards(canvas, Project, blip, title, dim, small);
         float textY = 670;
@@ -368,7 +395,7 @@ sealed class RadarForm : Form
         var military = model.Military ? "military " : "";
         canvas.DrawString($"{military}{model.Kind}  {model.Name}", font, title, 24, textY + 56);
         canvas.DrawString($"{model.Why}    {model.ApId}", small, dim, 24, textY + 82);
-        canvas.DrawString("The picture and access point sit beside the detection. The ring is the ping.", small, dim, 24, textY + 104);
+        canvas.DrawString("5D matrix box. V turns through the grid. The picture sits beside the detection.", small, dim, 24, textY + 104);
         DrawRoute(canvas, small, dim);
 
         float spin = (Environment.TickCount64 % AirframeSketch.RevolutionMilliseconds) / (float)AirframeSketch.RevolutionMilliseconds;
