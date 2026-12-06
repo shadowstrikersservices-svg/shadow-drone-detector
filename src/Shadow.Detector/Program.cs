@@ -1,0 +1,49 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Shadow.Acoustic;
+using Shadow.Wasapi;
+
+var json = new JsonSerializerOptions
+{
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+};
+
+if (args.Length != 1 || args[0] is not ("listen" or "probe"))
+{
+    Console.Error.WriteLine("usage: shadow-detector listen | probe");
+    return 2;
+}
+
+using var cancel = new CancellationTokenSource();
+Console.CancelKeyPress += (_, eventArgs) =>
+{
+    eventArgs.Cancel = true;
+    cancel.Cancel();
+};
+
+var session = new AcousticSession(new AcousticSensor(), new WasapiDuplex());
+
+try
+{
+    if (args[0] == "probe")
+    {
+        var result = await session.ProbeAsync(cancel.Token);
+        Console.WriteLine(JsonSerializer.Serialize(result, json));
+        return 0;
+    }
+
+    await foreach (var frame in session.ListenAsync(cancel.Token))
+        Console.WriteLine(JsonSerializer.Serialize(frame, json));
+
+    return 0;
+}
+catch (OperationCanceledException)
+{
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    return 1;
+}
