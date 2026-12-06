@@ -107,8 +107,41 @@ public sealed class WasapiDuplex : IAcousticDuplex
         var source = new RawSourceWaveStream(stream, deviceFormat);
         var output = new WasapiOut();
         output.Init(source);
+        output.Volume = 1f;
+        var previousLevel = RaiseEndpointVolume();
         output.Play();
-        return new PulseOutput(output, source, stream);
+        return new PulseOutput(output, source, stream, previousLevel);
+    }
+
+    private static float? RaiseEndpointVolume()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var volume = device.AudioEndpointVolume;
+            float previous = volume.MasterVolumeLevelScalar;
+            volume.Mute = false;
+            volume.MasterVolumeLevelScalar = 1f;
+            return previous;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static void RestoreEndpointVolume(float level)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            device.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(level, 0f, 1f);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private static async Task WaitUntilReady(TimedMonoBuffer mic, TimedMonoBuffer loop, CancellationToken cancellationToken)
@@ -169,12 +202,14 @@ public sealed class WasapiDuplex : IAcousticDuplex
         private readonly WasapiOut _output;
         private readonly RawSourceWaveStream _source;
         private readonly MemoryStream _stream;
+        private readonly float? _previousLevel;
 
-        public PulseOutput(WasapiOut output, RawSourceWaveStream source, MemoryStream stream)
+        public PulseOutput(WasapiOut output, RawSourceWaveStream source, MemoryStream stream, float? previousLevel)
         {
             _output = output;
             _source = source;
             _stream = stream;
+            _previousLevel = previousLevel;
         }
 
         public void Dispose()
@@ -190,6 +225,8 @@ public sealed class WasapiDuplex : IAcousticDuplex
             _output.Dispose();
             _source.Dispose();
             _stream.Dispose();
+            if (_previousLevel is float level)
+                RestoreEndpointVolume(level);
         }
     }
 }

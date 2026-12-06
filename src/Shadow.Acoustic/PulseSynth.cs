@@ -2,8 +2,8 @@ namespace Shadow.Acoustic;
 
 internal static class PulseSynth
 {
-    public const double DurationSeconds = 0.015;
-    public const float Peak = 0.2f;
+    public const double DurationSeconds = 0.025;
+    public const float Peak = 0.9f;
 
     public static float[] Create(int sampleRate)
     {

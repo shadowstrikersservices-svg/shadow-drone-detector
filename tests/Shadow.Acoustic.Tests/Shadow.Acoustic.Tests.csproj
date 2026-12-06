@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shadow.Acoustic\Shadow.Acoustic.csproj" />
+    <ProjectReference Include="..\..\src\Shadow.IdentifierNode\Shadow.IdentifierNode.csproj" />
   </ItemGroup>
 </Project>

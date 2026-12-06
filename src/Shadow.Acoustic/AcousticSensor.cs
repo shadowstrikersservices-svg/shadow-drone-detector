@@ -5,6 +5,11 @@ public sealed class AcousticSensor
     public const int SampleRate = 48000;
     public const double SpeedOfSound = 343;
 
+    /// <summary>
+    /// Mic window after the chirp starts. A 1.5 s record can hold a coarse echo out to about 250 m.
+    /// </summary>
+    public const int ProbeRecordMilliseconds = 1500;
+
     private const float ListenMatchThreshold = 0.45f;
     private const float PulseMatchThreshold = 0.5f;
     private const float EchoMatchThreshold = 0.5f;

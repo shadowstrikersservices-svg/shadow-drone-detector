@@ -23,6 +23,9 @@ public class MainActivity : Activity
     private TextView? _detail;
     private TextView? _logView;
     private ProgressBar? _meter;
+    private RadarView? _radar;
+    private DateTime _nextApScan = DateTime.MinValue;
+    private List<AccessPoint> _accessPoints = [];
     private CancellationTokenSource? _run;
     private MediaProjection? _projection;
     private int _runId;
@@ -48,7 +51,7 @@ public class MainActivity : Activity
 
         layout.AddView(new TextView(this)
         {
-            Text = "Shadow Detector 1.2. Probe pings every 3 seconds. Allow the capture prompt so speaker audio can be ignored."
+            Text = "Shadow Detector 1.5. 12 by 12 radar. Drones, mesh on drones, balloons, planes, jets, and land, sea, and military vehicles. The schematic turns once every 18 seconds."
         });
         _status = new TextView(this) { Text = "Idle" };
         _meter = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal)
@@ -71,6 +74,12 @@ public class MainActivity : Activity
 
         layout.AddView(_status);
         layout.AddView(_meter);
+        float density = Resources?.DisplayMetrics?.Density ?? 2f;
+        _radar = new RadarView(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(460 * density))
+        };
+        layout.AddView(_radar);
         layout.AddView(_detail);
         layout.AddView(listen);
         layout.AddView(probe);
@@ -234,6 +243,7 @@ public class MainActivity : Activity
         var line = JsonSerializer.Serialize(result, _json);
         _lastJson = line;
         AppendLog(line, result);
+        UpdateRadar(result);
         var echo = result.Mode == AcousticMode.Probe
             ? result.EchoDetected
                 ? $"echo {result.EchoDelayMs:0.0} ms   {result.EchoLevelDbfs:0.0} dBFS   range {result.RangeMeters:0.0} m"
@@ -321,9 +331,16 @@ public class MainActivity : Activity
 
     private void RequestNeededPermissions()
     {
-        var needed = new List<string> { global::Android.Manifest.Permission.RecordAudio };
+        var needed = new List<string>
+        {
+            global::Android.Manifest.Permission.RecordAudio,
+            global::Android.Manifest.Permission.AccessFineLocation
+        };
         if (OperatingSystem.IsAndroidVersionAtLeast(33))
+        {
             needed.Add(global::Android.Manifest.Permission.PostNotifications);
+            needed.Add(global::Android.Manifest.Permission.NearbyWifiDevices);
+        }
 
         if (needed.Any(permission => CheckSelfPermission(permission) != Permission.Granted))
             RequestPermissions(needed.ToArray(), AudioRequest);
@@ -337,6 +354,18 @@ public class MainActivity : Activity
         RequestNeededPermissions();
         Show("Allow the microphone, then try again.");
         return false;
+    }
+
+    private void UpdateRadar(AcousticReturn result)
+    {
+        if (DateTime.UtcNow >= _nextApScan)
+        {
+            _nextApScan = DateTime.UtcNow.AddSeconds(2);
+            _accessPoints = ApScan.Read();
+        }
+
+        var picture = DroneRadar.Select(result.EchoDetected, result.EchoLevelDbfs, result.RangeMeters, _accessPoints);
+        RunOnUiThread(() => _radar?.SetPicture(picture));
     }
 
     private void Show(string text)

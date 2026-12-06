@@ -1,3 +1,5 @@
+using Android.App;
+using Android.Content;
 using Android.Media;
 using Android.Media.Projection;
 using Shadow.Acoustic;
@@ -28,6 +30,9 @@ public sealed class AndroidDuplex : IAcousticDuplex
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            int? previousVolume = RaiseSpeaker();
+            try
+            {
             using var player = OpenPlayer();
             using var mic = OpenMic();
             using var loop = OpenPlayback();
@@ -54,6 +59,12 @@ public sealed class AndroidDuplex : IAcousticDuplex
                 ? capturedLoop
                 : _sensor.PlaybackLoopback(recorded, pulseCopy);
             return new CapturePair(recorded, loopback);
+            }
+            finally
+            {
+                if (previousVolume is int level)
+                    RestoreSpeaker(level);
+            }
         }, cancellationToken);
     }
 
@@ -169,7 +180,40 @@ public sealed class AndroidDuplex : IAcousticDuplex
         if (track == null || track.State != AudioTrackState.Initialized)
             throw new InvalidOperationException("Speaker did not start.");
 
+        track.SetVolume(1f);
         return track;
+    }
+
+    private static int? RaiseSpeaker()
+    {
+        try
+        {
+            var manager = (AudioManager?)Application.Context.GetSystemService(Context.AudioService);
+            if (manager == null)
+                return null;
+
+            var stream = global::Android.Media.Stream.Music;
+            int previous = manager.GetStreamVolume(stream);
+            int max = manager.GetStreamMaxVolume(stream);
+            manager.SetStreamVolume(stream, max, (VolumeNotificationFlags)0);
+            return previous;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static void RestoreSpeaker(int level)
+    {
+        try
+        {
+            var manager = (AudioManager?)Application.Context.GetSystemService(Context.AudioService);
+            manager?.SetStreamVolume(global::Android.Media.Stream.Music, level, (VolumeNotificationFlags)0);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private static void Write(AudioTrack track, float[] samples)

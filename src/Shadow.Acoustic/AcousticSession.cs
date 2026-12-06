@@ -14,7 +14,7 @@ public sealed class AcousticSession
     public async Task<AcousticReturn> ProbeAsync(CancellationToken cancellationToken = default)
     {
         var pulse = _sensor.CreatePulse();
-        int recordSamples = AcousticSensor.SampleRate / 4;
+        int recordSamples = AcousticSensor.SampleRate * AcousticSensor.ProbeRecordMilliseconds / 1000;
         var captured = await _duplex.ProbeAsync(pulse, recordSamples, cancellationToken);
         return _sensor.ProcessProbe(captured.Mic, captured.Loopback, pulse);
     }

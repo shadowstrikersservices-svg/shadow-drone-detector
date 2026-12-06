@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Shadow.Acoustic;
 #if WINDOWS
+using Shadow.Detector;
 using Shadow.Wasapi;
 #else
 using Shadow.Pulse;
@@ -33,6 +34,11 @@ IAcousticDuplex duplex =
     new PulseDuplex();
 #endif
 var session = new AcousticSession(new AcousticSensor(), duplex);
+#if WINDOWS
+RadarHost.Open();
+#endif
+var seenAccessPoints = new List<AccessPoint>();
+var nextAccessScan = DateTime.UtcNow;
 
 try
 {
@@ -44,6 +50,7 @@ try
             var started = DateTime.UtcNow;
             var result = await session.ProbeAsync(cancel.Token);
             Console.WriteLine(JsonSerializer.Serialize(result, json));
+            PublishRadar(result);
             var wait = interval - (DateTime.UtcNow - started);
             if (wait < TimeSpan.Zero)
                 wait = TimeSpan.Zero;
@@ -54,7 +61,10 @@ try
     }
 
     await foreach (var frame in session.ListenAsync(cancel.Token))
+    {
         Console.WriteLine(JsonSerializer.Serialize(frame, json));
+        PublishRadar(frame);
+    }
 
     return 0;
 }
@@ -66,4 +76,36 @@ catch (Exception ex)
 {
     Console.Error.WriteLine(ex.Message);
     return 1;
+}
+
+void PublishRadar(AcousticReturn result)
+{
+    if (DateTime.UtcNow >= nextAccessScan)
+    {
+        nextAccessScan = DateTime.UtcNow.AddSeconds(2);
+#if WINDOWS
+        seenAccessPoints = WlanList.Read();
+#else
+        seenAccessPoints = [];
+#endif
+    }
+
+    var picture = DroneRadar.Select(result.EchoDetected, result.EchoLevelDbfs, result.RangeMeters, seenAccessPoints);
+    if (picture.Drones.Count == 0)
+    {
+        Console.Error.WriteLine($"radar  no contacts  wifi hidden {picture.HiddenWifi}  portals hidden {picture.HiddenPortals}  mesh hidden {picture.HiddenMesh}");
+    }
+    else
+    {
+        foreach (var drone in picture.Drones)
+        {
+            var military = drone.Military ? " military" : "";
+            var fix = drone.Pinned ? "pinned" : "unpinned";
+            Console.Error.WriteLine($"radar  {drone.Kind}  {drone.Domain}{military}  {fix}  cell {drone.CellColumn},{drone.CellRow}  {drone.Name}  {drone.Why}");
+        }
+    }
+
+#if WINDOWS
+    RadarHost.Show(picture);
+#endif
 }
