@@ -155,17 +155,334 @@ sealed class RadarForm : Form
     {
         Text = "Shadow Striker Services radar";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1180, 980);
+        ClientSize = new Size(1600, 980);
         BackColor = Color.FromArgb(0, 0, 0);
         DoubleBuffered = true;
+        BuildDetectorPanel();
         var timer = new System.Windows.Forms.Timer { Interval = 33 };
         timer.Tick += (_, _) => Invalidate();
         timer.Start();
     }
 
+    private Panel? _detector;
+    private TrackBar? _speedSlider;
+    private TrackBar? _senseSlider;
+    private Label? _speedReadout;
+    private Label? _senseReadout;
+    private Label? _remoteIdStat;
+    private Label? _activeStat;
+    private Label? _closestStat;
+    private Label? _videoStat;
+    private Label? _messageStat;
+    private Label? _bleStat;
+    private Label? _wifiStat;
+    private Label? _acousticStat;
+    private Label? _monitorStat;
+    private Label? _sdrStat;
+    private Label? _gpsStat;
+    private Button? _alertButton;
+    private ListBox? _airspace;
+    private ListBox? _feedList;
+    private bool _alertsOn;
+
+    private int RadarWidth => Math.Max(640, ClientSize.Width - (_detector?.Width ?? 0));
+
+    private void BuildDetectorPanel()
+    {
+        var panel = new Panel
+        {
+            Dock = DockStyle.Right,
+            Width = 420,
+            BackColor = Color.Black,
+            Padding = new Padding(12),
+            AutoScroll = true
+        };
+        var title = new Label
+        {
+            Text = "DRONE DETECTOR",
+            ForeColor = Color.FromArgb(225, 6, 0),
+            BackColor = Color.Black,
+            Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+            AutoSize = false,
+            Height = 32,
+            Dock = DockStyle.Top
+        };
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 40,
+            FlowDirection = FlowDirection.LeftToRight,
+            BackColor = Color.Black,
+            WrapContents = false
+        };
+        _alertButton = new Button
+        {
+            Text = "Alerts: off",
+            FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(20, 20, 20),
+            Width = 120,
+            Height = 30
+        };
+        _alertButton.Click += (_, _) =>
+        {
+            _alertsOn = !_alertsOn;
+            _alertButton.Text = _alertsOn ? "Alerts: on" : "Alerts: off";
+        };
+        var export = new Button
+        {
+            Text = "Export",
+            FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(20, 20, 20),
+            Width = 90,
+            Height = 30
+        };
+        export.Click += (_, _) => ExportPicture();
+        buttons.Controls.Add(_alertButton);
+        buttons.Controls.Add(export);
+
+        var stats = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 210,
+            BackColor = Color.Black,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true
+        };
+        _remoteIdStat = Stat("Remote ID contacts");
+        _activeStat = Stat("Active now");
+        _closestStat = Stat("Closest contact");
+        _videoStat = Stat("Video candidates");
+        _messageStat = Stat("Remote ID messages");
+        _bleStat = Stat("BLE devices");
+        _wifiStat = Stat("Wi-Fi networks");
+        _acousticStat = Stat("Acoustic hint");
+        foreach (var stat in new[] { _remoteIdStat, _activeStat, _closestStat, _videoStat, _messageStat, _bleStat, _wifiStat, _acousticStat })
+            stats.Controls.Add(stat);
+
+        var speed = new Label
+        {
+            Text = "SPEED",
+            ForeColor = Color.FromArgb(184, 184, 184),
+            BackColor = Color.Black,
+            Dock = DockStyle.Top,
+            Height = 18
+        };
+        _speedReadout = new Label
+        {
+            Text = "3.0 s",
+            ForeColor = Color.White,
+            BackColor = Color.Black,
+            Dock = DockStyle.Top,
+            Height = 18
+        };
+        _speedSlider = new TrackBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = (int)Math.Round(_pingSpeed * 100f),
+            TickFrequency = 10,
+            Dock = DockStyle.Top,
+            Height = 36,
+            BackColor = Color.Black
+        };
+        _speedSlider.ValueChanged += (_, _) =>
+        {
+            _pingSpeed = _speedSlider.Value / 100f;
+            _speedReadout.Text = $"{AcousticSensor.PingInterval(_pingSpeed).TotalSeconds:0.0} s";
+            Invalidate();
+        };
+        _speedReadout.Text = $"{AcousticSensor.PingInterval(_pingSpeed).TotalSeconds:0.0} s";
+
+        var sense = new Label
+        {
+            Text = "ECHO SENSITIVITY",
+            ForeColor = Color.FromArgb(184, 184, 184),
+            BackColor = Color.Black,
+            Dock = DockStyle.Top,
+            Height = 18
+        };
+        _senseReadout = new Label
+        {
+            Text = "mid",
+            ForeColor = Color.White,
+            BackColor = Color.Black,
+            Dock = DockStyle.Top,
+            Height = 18
+        };
+        _senseSlider = new TrackBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = (int)Math.Round(_echoSensitivity * 100f),
+            TickFrequency = 10,
+            Dock = DockStyle.Top,
+            Height = 36,
+            BackColor = Color.Black
+        };
+        _senseSlider.ValueChanged += (_, _) =>
+        {
+            _echoSensitivity = _senseSlider.Value / 100f;
+            _senseReadout.Text = _echoSensitivity < 0.4f ? "tight" : _echoSensitivity > 0.7f ? "open" : "mid";
+            Invalidate();
+        };
+
+        var status = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 72,
+            ForeColor = Color.FromArgb(184, 184, 184),
+            BackColor = Color.Black,
+            Text = "Monitor: PC Wi-Fi\nSDR: unplugged\nGPS: off    Mic gain stays on the jack."
+        };
+        _monitorStat = status;
+        _sdrStat = status;
+        _gpsStat = status;
+
+        var airLabel = new Label
+        {
+            Text = "Airspace contacts",
+            Dock = DockStyle.Top,
+            Height = 18,
+            ForeColor = Color.White,
+            BackColor = Color.Black
+        };
+        _airspace = new ListBox
+        {
+            Dock = DockStyle.Top,
+            Height = 120,
+            BackColor = Color.Black,
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+        var feedLabel = new Label
+        {
+            Text = "Remote ID feed",
+            Dock = DockStyle.Top,
+            Height = 18,
+            ForeColor = Color.White,
+            BackColor = Color.Black
+        };
+        _feedList = new ListBox
+        {
+            Dock = DockStyle.Top,
+            Height = 100,
+            BackColor = Color.Black,
+            ForeColor = Color.FromArgb(184, 184, 184),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        // Docked last is at the top. Add from the bottom of the panel upward.
+        panel.Controls.Add(_feedList);
+        panel.Controls.Add(feedLabel);
+        panel.Controls.Add(_airspace);
+        panel.Controls.Add(airLabel);
+        panel.Controls.Add(status);
+        panel.Controls.Add(_senseSlider);
+        panel.Controls.Add(_senseReadout);
+        panel.Controls.Add(sense);
+        panel.Controls.Add(_speedSlider);
+        panel.Controls.Add(_speedReadout);
+        panel.Controls.Add(speed);
+        panel.Controls.Add(stats);
+        panel.Controls.Add(buttons);
+        panel.Controls.Add(title);
+        Controls.Add(panel);
+        _detector = panel;
+        SetStat(_remoteIdStat, "Remote ID contacts", "0");
+        SetStat(_activeStat, "Active now", "0");
+        SetStat(_closestStat, "Closest contact", "—");
+        SetStat(_videoStat, "Video candidates", "0");
+        SetStat(_messageStat, "Remote ID messages", "0");
+        SetStat(_bleStat, "BLE devices", "0");
+        SetStat(_wifiStat, "Wi-Fi networks", "0");
+        SetStat(_acousticStat, "Acoustic hint", "—");
+    }
+
+    private static Label Stat(string name)
+    {
+        return new Label
+        {
+            AutoSize = false,
+            Width = 190,
+            Height = 44,
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(12, 12, 12),
+            Margin = new Padding(0, 0, 8, 8),
+            Text = name
+        };
+    }
+
+    private static void SetStat(Label? label, string name, string value)
+    {
+        if (label != null)
+            label.Text = name + "\n" + value;
+    }
+
+    private void ExportPicture()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Filter = "JSON (*.json)|*.json",
+            FileName = "shadow-drone-export.json"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        var lines = _picture.Drones.Select(drone =>
+            $"{drone.Kind}\t{drone.Name}\t{drone.ApId}\t{drone.RangeMeters}\t{drone.WingspanMeters:0.00} m\t{drone.Why}");
+        File.WriteAllText(dialog.FileName, string.Join(Environment.NewLine, lines));
+    }
+
     public void SetPicture(RadarPicture picture)
     {
         _picture = picture;
+        var drones = picture.Drones;
+        SetStat(_remoteIdStat, "Remote ID contacts", drones.Count.ToString());
+        SetStat(_activeStat, "Active now", drones.Count(drone => drone.Pinned || picture.EchoDetected).ToString());
+        var ranged = drones.Where(drone => drone.RangeMeters is double).OrderBy(drone => drone.RangeMeters).FirstOrDefault();
+        SetStat(_closestStat, "Closest contact", ranged?.RangeMeters is double meters ? $"{meters:0} m" : "—");
+        SetStat(_videoStat, "Video candidates", drones.Count(drone => drone.Why.Contains("video", StringComparison.OrdinalIgnoreCase)).ToString());
+        SetStat(_messageStat, "Remote ID messages", drones.Count.ToString());
+        SetStat(_bleStat, "BLE devices", "0");
+        SetStat(_wifiStat, "Wi-Fi networks", (drones.Count + picture.HiddenWifi).ToString());
+        SetStat(
+            _acousticStat,
+            "Acoustic hint",
+            picture.EchoDetected
+                ? $"{picture.EchoRangeMeters:0} m"
+                : "ping");
+        if (_airspace != null)
+        {
+            _airspace.BeginUpdate();
+            _airspace.Items.Clear();
+            foreach (var drone in drones)
+            {
+                var word = drone.Why.Contains("wifi", StringComparison.OrdinalIgnoreCase)
+                    || drone.Why.Contains("access point", StringComparison.OrdinalIgnoreCase)
+                    ? "possible drone"
+                    : DroneRadar.PictureWord(drone.Kind);
+                var range = drone.RangeMeters is double span ? $"{span:0} m" : "range open";
+                var size = $"{drone.WingspanMeters:0.00} m";
+                _airspace.Items.Add($"{word}  {drone.Name}  {range}  {size}");
+            }
+
+            if (_airspace.Items.Count == 0)
+                _airspace.Items.Add("No detection yet.");
+            _airspace.EndUpdate();
+        }
+
+        if (_feedList != null)
+        {
+            var line = drones.Count == 0
+                ? $"{DateTime.Now:HH:mm:ss}  ping {(picture.EchoDetected ? "echo" : "quiet")}"
+                : $"{DateTime.Now:HH:mm:ss}  {drones.Count} contact{(drones.Count == 1 ? "" : "s")}";
+            _feedList.Items.Insert(0, line);
+            while (_feedList.Items.Count > 40)
+                _feedList.Items.RemoveAt(_feedList.Items.Count - 1);
+        }
+
         Invalidate();
     }
 
@@ -269,8 +586,9 @@ sealed class RadarForm : Form
         using var gridPen = new Pen(Color.FromArgb(70, 184, 184, 184), 1);
         using var layerPen = new Pen(Color.FromArgb(110, 225, 6, 0), 1);
         using var decimalFont = new Font("Segoe UI", 8f);
-        float scale = 168f;
-        float ox = ClientSize.Width * 0.30f;
+        int radarWidth = RadarWidth;
+        float scale = 220f;
+        float ox = radarWidth * 0.34f;
         float oy = 360f;
         const int turnMs = 16_000;
         double turn = (Environment.TickCount64 % turnMs) / (double)turnMs * Math.PI * 2;
@@ -298,7 +616,7 @@ sealed class RadarForm : Form
             inner[i] = Project(0.28f + x * 0.44f, 0.28f + y * 0.44f, 0.28f + z * 0.44f);
         }
 
-        canvas.DrawRectangle(boxPen, 16, 12, ClientSize.Width - 32, 640);
+        canvas.DrawRectangle(boxPen, 16, 12, radarWidth - 32, 640);
         canvas.DrawString("5D BOX", small, blip, 28, 20);
         for (int i = 0; i < 8; i++)
         {
@@ -456,7 +774,7 @@ sealed class RadarForm : Form
 
     private void DrawContactCards(Graphics canvas, Func<float, float, float, PointF> project, Brush accent, Brush title, Brush dim, Font font)
     {
-        float cardX = ClientSize.Width - 372f;
+        float cardX = RadarWidth - 372f;
         float cardY = 36f;
         const float cardW = 348f;
         const float cardH = 112f;
