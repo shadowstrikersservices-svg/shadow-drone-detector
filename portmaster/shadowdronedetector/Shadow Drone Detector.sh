@@ -70,6 +70,10 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$CONFDIR"
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 export HOME="${HOME:-/userdata/system}"
+# RG35XX+ on Knulli draws on the 640x480 panel through the kernel display.
+if [ -z "$SDL_VIDEODRIVER" ]; then
+  export SDL_VIDEODRIVER=kmsdrm
+fi
 
 ARCH="${DEVICE_ARCH:-aarch64}"
 BIN="$GAMEDIR/shadow-detector.${ARCH}"

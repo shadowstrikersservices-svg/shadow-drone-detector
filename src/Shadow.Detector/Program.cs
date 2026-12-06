@@ -5,6 +5,7 @@ using Shadow.Acoustic;
 using Shadow.Detector;
 using Shadow.Wasapi;
 #else
+using Shadow.Detector;
 using Shadow.Pulse;
 #endif
 
@@ -28,27 +29,7 @@ if (args.Length == 0)
 RadarHost.Run(cancel => RunSession(mode, json, cancel));
 return 0;
 #else
-using var cancel = new CancellationTokenSource();
-Console.CancelKeyPress += (_, eventArgs) =>
-{
-    eventArgs.Cancel = true;
-    cancel.Cancel();
-};
-
-try
-{
-    await RunSession(mode, json, cancel.Token);
-    return 0;
-}
-catch (OperationCanceledException)
-{
-    return 0;
-}
-catch (Exception ex)
-{
-    Console.Error.WriteLine(ex.Message);
-    return 1;
-}
+return SdlFace.Run(token => RunSession(mode, json, token));
 #endif
 
 async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken cancel)
@@ -144,6 +125,10 @@ async Task RunSession(string mode, JsonSerializerOptions json, CancellationToken
         }
 
         var picture = DroneRadar.Select(result.EchoDetected, result.EchoLevelDbfs, result.RangeMeters, seenAccessPoints);
+        var sonar = result.EchoDetected && result.RangeMeters is double meters
+            ? $"SONAR {meters:0} M"
+            : "SONAR QUIET";
+        LiveBoard.Post(picture, sonar);
         if (picture.Drones.Count == 0)
         {
             Console.Error.WriteLine($"radar  no contacts  wifi hidden {picture.HiddenWifi}  portals hidden {picture.HiddenPortals}  mesh hidden {picture.HiddenMesh}");
