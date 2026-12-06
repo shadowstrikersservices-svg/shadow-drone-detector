@@ -106,6 +106,28 @@ public class AcousticTests
     }
 
     [Fact]
+    public void PlaybackLoopbackLinesUpDirectHitSoEchoStillReturns()
+    {
+        var pulse = _sensor.CreatePulse();
+        int length = Ms(400);
+        int direct = Ms(80);
+        int echo = direct + Ms(40);
+        var mic = new float[length];
+        Add(mic, pulse, direct, 0.8f);
+        Add(mic, pulse, echo, 0.25f);
+
+        var loopback = _sensor.PlaybackLoopback(mic, pulse);
+        var result = _sensor.ProcessProbe(mic, loopback, pulse);
+
+        Assert.True(result.SpeakerPulseIgnored);
+        Assert.True(result.ReturnAcknowledged);
+        Assert.True(result.EchoDetected);
+        Assert.InRange(result.EchoDelayMs!.Value, 39, 41);
+        for (int i = 0; i < pulse.Length; i++)
+            Assert.Equal(0f, result.Residual[direct + i]);
+    }
+
+    [Fact]
     public async Task SessionReturnsScriptedEchoAndListenFrame()
     {
         var pulse = _sensor.CreatePulse();

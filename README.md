@@ -20,20 +20,24 @@ The signal-processing tests run on any OS with the .NET 8 SDK:
 dotnet test
 ```
 
-The listener is a Windows program. It uses WASAPI on the default microphone and speaker. `listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays one chirp and prints one JSON object.
+`listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays one chirp and prints one JSON object.
+
+Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android is a separate app: Listen and Probe buttons, with the full sample buffer saved as `last-return.json` in the app files directory. Android has no system speaker tap, so the probe lines the played chirp up with the mic's direct hit and ignores that hit. Listen on Android returns the mic as it is.
 
 ```bash
-dotnet run --project src/Shadow.Detector -- listen
-dotnet run --project src/Shadow.Detector -- probe
+dotnet run --project src/Shadow.Detector -f net8.0-windows -- listen
+dotnet run --project src/Shadow.Detector -f net8.0 -- listen
 ```
 
-Publish a Windows build:
+Single-file apps:
 
 ```bash
-dotnet publish src/Shadow.Detector -c Release -r win-x64
+dotnet publish src/Shadow.Detector -c Release -f net8.0-windows -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish src/Shadow.Detector -c Release -f net8.0 -r linux-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish src/Shadow.Detector.Android -c Release -f net8.0-android -r android-arm64
 ```
 
-Windows needs permission for the microphone. The probe chirp is audible and short.
+The phone app needs the microphone permission. The probe chirp is audible and short.
 
 ### Return fields
 

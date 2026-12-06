@@ -1,7 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Shadow.Acoustic;
+#if WINDOWS
 using Shadow.Wasapi;
+#else
+using Shadow.Pulse;
+#endif
 
 var json = new JsonSerializerOptions
 {
@@ -22,7 +26,13 @@ Console.CancelKeyPress += (_, eventArgs) =>
     cancel.Cancel();
 };
 
-var session = new AcousticSession(new AcousticSensor(), new WasapiDuplex());
+IAcousticDuplex duplex =
+#if WINDOWS
+    new WasapiDuplex();
+#else
+    new PulseDuplex();
+#endif
+var session = new AcousticSession(new AcousticSensor(), duplex);
 
 try
 {
