@@ -5,6 +5,11 @@ public sealed class AcousticSensor
     public const int SampleRate = 48000;
     public const double SpeedOfSound = 343;
 
+    /// <summary>
+    /// Mic window after the chirp starts. A 1.5 s record can hold a coarse echo out to about 250 m.
+    /// </summary>
+    public const int ProbeRecordMilliseconds = 1500;
+
     private const float ListenMatchThreshold = 0.45f;
     private const float PulseMatchThreshold = 0.5f;
     private const float EchoMatchThreshold = 0.5f;
@@ -14,6 +19,30 @@ public sealed class AcousticSensor
     private const int MinOverlapSamples = 480;
 
     public float[] CreatePulse() => PulseSynth.Create(SampleRate);
+
+    /// <summary>
+    /// Builds a loopback buffer from the pulse that was played, lined up with the mic's
+    /// direct hit. Used when the OS does not give a speaker tap. Echo delay is then the
+    /// time after that direct hit.
+    /// </summary>
+    public float[] PlaybackLoopback(ReadOnlySpan<float> mic, ReadOnlySpan<float> pulse)
+    {
+        var loopback = new float[mic.Length];
+        if (pulse.Length == 0 || mic.Length < pulse.Length)
+            return loopback;
+
+        int maxLatency = SampleRate * 150 / 1000;
+        int searchLength = Math.Min(mic.Length, maxLatency + pulse.Length);
+        int onset = Correlation.FindPattern(mic[..searchLength], pulse, out float score);
+        if (score < 0.35f)
+            onset = 0;
+
+        int count = Math.Min(pulse.Length, loopback.Length - onset);
+        if (count > 0)
+            pulse[..count].CopyTo(loopback.AsSpan(onset));
+
+        return loopback;
+    }
 
     public AcousticReturn ProcessListen(ReadOnlySpan<float> mic, ReadOnlySpan<float> loopback)
     {

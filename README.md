@@ -10,7 +10,7 @@ Two modes. Sound that is only the PC speaker is not a detection. The microphone 
 
 **Listen** does not play anything. Each frame is the microphone plus a loopback of the default speaker. When that loopback matches the mic, the copy is subtracted and `speakerPulseIgnored` is true. When it does not match, the mic is left alone. The residual samples come back either way.
 
-**Probe** plays one short chirp (15 ms, peak amplitude 0.2) and records about 250 ms. The loopback marks when the chirp left the speaker. The direct speaker-to-mic copy — up to 5 ms, plus the chirp length, plus a 2 ms guard — is zeroed in the residual and is not a contact. The search after that blank reports `echoDelayMs`, `echoLevelDbfs`, `echoDetected`, and a coarse `rangeMeters` (`delay * 343 / 2`). If nothing comes back, `echoDetected` is false and the residual is still returned.
+**Probe** plays a short chirp (25 ms, peak amplitude 0.9) and records about 1.5 s. The playback level is raised to full for that ping. The loopback marks when the chirp left the speaker. The direct speaker-to-mic copy — up to 5 ms, plus the chirp length, plus a 2 ms guard — is zeroed in the residual and is not a contact. The search after that blank reports `echoDelayMs`, `echoLevelDbfs`, `echoDetected`, and a coarse `rangeMeters` (`delay * 343 / 2`). If nothing comes back, `echoDetected` is false and the residual is still returned.
 
 ### Run
 
@@ -20,20 +20,83 @@ The signal-processing tests run on any OS with the .NET 8 SDK:
 dotnet test
 ```
 
-The listener is a Windows program. It uses WASAPI on the default microphone and speaker. `listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays one chirp and prints one JSON object.
+`listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays a chirp every 3 seconds and prints one JSON object each time, until Ctrl+C.
+
+Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android 1.5 runs the same listen and probe session. Probe plays the chirp again every 3 seconds until Stop. The radar is a 12 by 12 board with the sensor in the middle. A ping lights the range ring. A radio is pinned to one cell on that ring only when its signal distance agrees with the echo. The board keeps drones, mesh nodes when the ping says they are on a drone, weather balloons, airplanes, jets, and land, sea, and military vehicles. Ordinary Wi-Fi and evil-portal names stay hidden unless the ping has an echo and that radio is the one being carried. The chosen contact is drawn as a schematic that turns through a full circle about every 18 seconds. The lane around the ring is stable for a radio name; it is not a measured compass bearing. On Android 10 and later, allow the capture prompt so playback audio is the speaker loopback. If that prompt is denied, listen still returns the mic, and probe lines the chirp up with the direct hit. Each return is appended to `returns.jsonl`, and the latest one is also `last-return.json`.
 
 ```bash
-dotnet run --project src/Shadow.Detector -- listen
-dotnet run --project src/Shadow.Detector -- probe
+dotnet run --project src/Shadow.Detector -f net8.0-windows -- listen
+dotnet run --project src/Shadow.Detector -f net8.0 -- listen
 ```
 
-Publish a Windows build:
+Single-file apps:
 
 ```bash
-dotnet publish src/Shadow.Detector -c Release -r win-x64
+dotnet publish src/Shadow.Detector -c Release -f net8.0-windows -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish src/Shadow.Detector -c Release -f net8.0 -r linux-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish src/Shadow.Detector.Android -c Release -f net8.0-android -r android-arm64
 ```
 
-Windows needs permission for the microphone. The probe chirp is audible and short.
+The phone app needs the microphone permission. The probe chirp is audible and short.
+
+The radar is one 4D box. X and Y are the decimal board, labeled 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading, 0.40 for the ping and 1.00 when a contact is pinned. The inner cube is that fourth axis. Colors are red, black, grey, silver, chrome, and white. Identifier pictures keep the model’s own color. The Windows and Android boards still draw the turning schematic. The web node below is the place to see each model’s picture next to its readings.
+
+## Identifier node
+
+The identifier database is a local web page. The records on disk are encrypted. The page is the unlocked view, and it only listens on this machine.
+
+What gets stored for each radio: SSID, BSSID, signal, and the picture file name. Wingspan, size class, kind, domain, military flag, cell, range, and pin are computed by the same radar code as the detector. The sample scene is an echo of −20 dBFS at 180 m. That is the board in `identifiers/picture.json` and in `identifiers/shadow-radar-5d-4k.png`.
+
+The seed you can read and edit is `identifiers/catalog.json`. The running database is `identifiers/identifiers.node`. That file is ciphertext. It is not committed, because the passphrase is yours and is never written down.
+
+The file format is `SDID`, version 1, then the PBKDF2 iteration count, a 16-byte salt, a 12-byte nonce, a 16-byte AES-GCM tag, and the ciphertext. The key is PBKDF2-HMAC-SHA256 of the passphrase, 200,000 iterations, 32 bytes. A wrong passphrase or a changed byte fails the tag check. Nothing in the file is the passphrase.
+
+### Open it
+
+From the repository root, with the .NET 8 SDK:
+
+```bash
+export SHADOW_IDENTIFIER_KEY='a long passphrase you choose'
+dotnet run --project src/Shadow.IdentifierNode
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:SHADOW_IDENTIFIER_KEY = 'a long passphrase you choose'
+dotnet run --project src/Shadow.IdentifierNode
+```
+
+Then open http://127.0.0.1:8787/
+
+The first run creates `identifiers/identifiers.node` from the catalog. Later runs open that file. Use the same passphrase. To start over from the catalog, stop the node and delete `identifiers/identifiers.node`. To change the passphrase, delete that file, set the new passphrase, and start again. The old file will not open with the new passphrase.
+
+`SHADOW_IDENTIFIER_PORT` changes the port. The default is 8787. The listener is `127.0.0.1` only, so another machine cannot open it.
+
+### Use the database
+
+The search box matches SSID, BSSID, kind, name, or domain.
+
+Add a radio with SSID, BSSID, and signal. Signal is dBm from −120 to 0, or a Wi-Fi percent from 1 to 100. The image field is optional. If you set it, the file must already be in `identifiers/images` and the name must be a plain file name such as `mavic.jpg`. The page reloads the board from the detector rules. Ordinary Wi-Fi and evil-portal names stay off the board unless the ping says that radio is the one being carried. A mesh name stays off until an echo is present.
+
+The same readings are available without the page:
+
+```bash
+curl -s http://127.0.0.1:8787/api/picture
+curl -s 'http://127.0.0.1:8787/api/identifiers?q=mavic'
+curl -s -X POST http://127.0.0.1:8787/api/identifiers \
+  -H 'content-type: application/json' \
+  -d '{"ssid":"Radiosonde-9","bssid":"10:00:00:00:00:19","strength":-78,"image":"balloon.jpg"}'
+```
+
+After you edit `identifiers/catalog.json`, delete `identifiers/identifiers.node` so the next start reseeds, then refresh the exported reading:
+
+```bash
+dotnet run --project src/Shadow.IdentifierNode -- --export identifiers/picture.json
+python3 tools/render_radar_4k.py
+```
+
+`--export` prints the decrypted picture and does not start the page. It still needs `SHADOW_IDENTIFIER_KEY`. If the node file is missing, export creates it from the catalog first.
 
 ### Return fields
 

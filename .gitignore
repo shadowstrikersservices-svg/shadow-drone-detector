@@ -4,3 +4,5 @@ obj/
 *.user
 TestResults/
 artifacts/
+identifiers/identifiers.node
+identifiers/identifiers.node.tmp
