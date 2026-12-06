@@ -13,18 +13,25 @@ public sealed class AlsaDuplex : IAcousticDuplex
     private const int Float32Le = 14;
     private const int Interleaved = 3;
 
+    private static string _device = "default";
+
     public static bool Available()
     {
-        try
+        foreach (var name in new[] { "default", "sysdefault", "plughw:0,0", "hw:0,0" })
         {
-            var handle = Open(Capture, "default");
-            Close(handle);
-            return true;
+            try
+            {
+                var handle = Open(Capture, name);
+                Close(handle);
+                _device = name;
+                return true;
+            }
+            catch (Exception)
+            {
+            }
         }
-        catch (Exception)
-        {
-            return false;
-        }
+
+        return false;
     }
 
     public async Task<CapturePair> ProbeAsync(
@@ -33,8 +40,8 @@ public sealed class AlsaDuplex : IAcousticDuplex
         CancellationToken cancellationToken)
     {
         var pulseCopy = pulse.ToArray();
-        var mic = Open(Capture, "default");
-        var player = Open(Playback, "default");
+        var mic = Open(Capture, _device);
+        var player = Open(Playback, _device);
         var micSamples = new SampleBuffer();
         using var stop = new CancellationTokenSource();
         var read = Task.Run(() => ReadLoop(mic, micSamples, stop.Token), CancellationToken.None);
@@ -65,7 +72,7 @@ public sealed class AlsaDuplex : IAcousticDuplex
         int frameSamples,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var mic = Open(Capture, "default");
+        var mic = Open(Capture, _device);
         var micSamples = new SampleBuffer();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var read = Task.Run(() => ReadLoop(mic, micSamples, stop.Token), CancellationToken.None);

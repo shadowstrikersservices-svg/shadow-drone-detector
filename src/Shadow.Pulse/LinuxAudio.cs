@@ -9,14 +9,14 @@ public static class LinuxAudio
     public static IAcousticDuplex Open()
     {
         PrepareRuntime();
-        if (PulseDuplex.Available())
+        if (TryPulse())
             return new PulseDuplex();
 
         StartPulse();
         var deadline = DateTime.UtcNow.AddSeconds(8);
         while (DateTime.UtcNow < deadline)
         {
-            if (PulseDuplex.Available())
+            if (TryPulse())
                 return new PulseDuplex();
             Thread.Sleep(200);
         }
@@ -35,6 +35,18 @@ public static class LinuxAudio
         var dir = Path.Combine(Path.GetTempPath(), "shadow-runtime-" + geteuid());
         Directory.CreateDirectory(dir);
         Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", dir);
+    }
+
+    private static bool TryPulse()
+    {
+        try
+        {
+            return PulseDuplex.Available();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static void StartPulse()
