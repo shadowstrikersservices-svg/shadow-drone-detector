@@ -52,6 +52,7 @@ public sealed class IdentifierPicture
     public required int HiddenPortals { get; init; }
     public required int HiddenMesh { get; init; }
     public required double[] Cells { get; init; }
+    public required IReadOnlyList<RadarSpace> Spaces { get; init; }
     public required IReadOnlyList<IdentifierEntry> Entries { get; init; }
     public string Protection { get; init; } = "AES-256-GCM";
 }
@@ -192,6 +193,7 @@ public sealed class IdentifierStore
             HiddenPortals = radar.HiddenPortals,
             HiddenMesh = radar.HiddenMesh,
             Cells = radar.Cells,
+            Spaces = radar.Spaces,
             Entries = entries
         };
     }

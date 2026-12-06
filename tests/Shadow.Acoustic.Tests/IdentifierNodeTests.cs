@@ -36,6 +36,15 @@ public class IdentifierNodeTests
         Assert.Equal(cell.Column, mavic.CellColumn);
         Assert.Equal(cell.Row, mavic.CellRow);
 
+        Assert.Equal(["airspace", "groundspace", "seaspace"], picture.Spaces.Select(space => space.Name));
+        var air = picture.Spaces[0];
+        var ground = picture.Spaces[1];
+        var seaSpace = picture.Spaces[2];
+        Assert.All(picture.Spaces, space => Assert.Equal(144, space.Cells.Length));
+        Assert.Equal(1, air.Cells[mavic.CellRow * 12 + mavic.CellColumn]);
+        Assert.NotEqual(1, ground.Cells[mavic.CellRow * 12 + mavic.CellColumn]);
+        Assert.NotEqual(1, seaSpace.Cells[mavic.CellRow * 12 + mavic.CellColumn]);
+
         var mesh = Assert.Single(picture.Entries, entry => entry.Kind == "drone-mesh");
         Assert.Equal("Meshtastic-ab12", mesh.Ssid);
         Assert.True(mesh.Pinned);
@@ -76,6 +85,11 @@ public class IdentifierNodeTests
         Assert.Equal(20, sea.WingspanMeters);
         Assert.Equal("heavy", sea.SizeClass);
         Assert.Equal("boat.jpg", sea.Image);
+        Assert.Equal(0.62, picture.Spaces[1].Cells[land.CellRow * 12 + land.CellColumn]);
+        Assert.Equal(0.62, picture.Spaces[2].Cells[sea.CellRow * 12 + sea.CellColumn]);
+        Assert.Equal("air", picture.Spaces[0].Domain);
+        Assert.Equal("land", picture.Spaces[1].Domain);
+        Assert.Equal("sea", picture.Spaces[2].Domain);
 
         foreach (var entry in picture.Entries)
             Assert.True(File.Exists(Path.Combine(root, "identifiers", "images", entry.Image)));
@@ -86,6 +100,7 @@ public class IdentifierNodeTests
         Assert.NotNull(exported);
         Assert.Equal(picture.Entries.Select(entry => entry.Name), exported!.Entries.Select(entry => entry.Name));
         Assert.Equal(picture.Cells, exported.Cells);
+        Assert.Equal(picture.Spaces.Select(space => space.Name), exported.Spaces.Select(space => space.Name));
     }
 
     [Fact]

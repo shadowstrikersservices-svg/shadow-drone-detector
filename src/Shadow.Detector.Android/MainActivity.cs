@@ -51,7 +51,7 @@ public class MainActivity : Activity
 
         layout.AddView(new TextView(this)
         {
-            Text = "Shadow Detector 1.5. 12 by 12 radar. Drones, mesh on drones, balloons, planes, jets, and land, sea, and military vehicles. The schematic turns once every 18 seconds."
+            Text = "Shadow Detector 1.5. Matrix radar in one box: airspace, groundspace, and sea space. Drones, mesh on drones, balloons, planes, jets, and land, sea, and military vehicles."
         });
         _status = new TextView(this) { Text = "Idle" };
         _meter = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal)
@@ -74,10 +74,9 @@ public class MainActivity : Activity
 
         layout.AddView(_status);
         layout.AddView(_meter);
-        float density = Resources?.DisplayMetrics?.Density ?? 2f;
         _radar = new RadarView(this)
         {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(460 * density))
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         };
         layout.AddView(_radar);
         layout.AddView(_detail);

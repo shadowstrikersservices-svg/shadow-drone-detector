@@ -30,14 +30,24 @@
     }
     h1 { margin: 8px 0 4px; font-size: 40px; font-weight: 640; }
     .sub { color: var(--grey); margin: 0; max-width: 920px; line-height: 1.45; }
+    .radar-box {
+      margin: 18px 40px 0;
+      border: 1px solid var(--silver);
+      background: var(--black);
+      padding: 14px 14px 8px;
+    }
+    .box-label {
+      color: var(--red);
+      letter-spacing: 0.16em;
+      font-size: 12px;
+      font-weight: 650;
+    }
     .layout {
-      display: grid;
-      grid-template-columns: minmax(480px, 1.05fr) minmax(420px, 1fr);
-      gap: 28px;
+      display: block;
       padding: 20px 40px 48px;
     }
-    .board-wrap { position: sticky; top: 16px; align-self: start; }
     canvas { width: 100%; height: auto; display: block; background: var(--black); }
+    #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px; }
     .meta { color: var(--grey); font-size: 14px; margin-top: 10px; }
     .meta b { color: var(--red); font-weight: 650; }
     .tools { display: flex; gap: 10px; margin-bottom: 14px; }
@@ -57,7 +67,6 @@
       gap: 14px;
       border: 1px solid var(--line);
       padding: 12px;
-      margin-bottom: 12px;
     }
     .card img { width: 168px; height: 168px; object-fit: contain; background: var(--black); }
     .name { font-size: 18px; font-weight: 650; margin: 0 0 6px; }
@@ -69,9 +78,8 @@
     form.tools input { flex: 1 1 140px; }
     #error { color: var(--red); min-height: 1.2em; }
     @media (max-width: 980px) {
-      .layout { grid-template-columns: 1fr; }
-      header, .layout { padding-left: 16px; padding-right: 16px; }
-      .board-wrap { position: static; }
+      header, .radar-box, .layout { padding-left: 16px; padding-right: 16px; }
+      .radar-box { margin-left: 16px; margin-right: 16px; }
     }
   </style>
 </head>
@@ -79,13 +87,14 @@
   <header>
     <div class="brand">SHADOW STRIKER SERVICES INCORPORATED</div>
     <h1>Identifier node</h1>
-    <p class="sub">The board uses red, black, grey, silver, chrome, and white. Each model keeps its own picture. The numbers are the detector’s readings for this encrypted database. The file on disk stays ciphertext.</p>
+    <p class="sub">The matrix sits in one box. Airspace, groundspace, and sea space each keep a 12 by 12 decimal grid. 0.40 is the ping. 1.00 is a pin. The axis runs 0.0 to 1.1, and the edge is 257 m. Model pictures keep their own color. The file on disk stays ciphertext.</p>
   </header>
+  <section class="radar-box">
+    <div class="box-label">MATRIX RADAR</div>
+    <canvas id="radar" width="1680" height="560"></canvas>
+    <p class="meta" id="board-meta"></p>
+  </section>
   <main class="layout">
-    <section class="board-wrap">
-      <canvas id="radar" width="900" height="900"></canvas>
-      <p class="meta" id="board-meta"></p>
-    </section>
     <section>
       <div class="tools">
         <input id="q" type="search" placeholder="Search SSID, kind, or name" autocomplete="off">
@@ -117,52 +126,82 @@
 
     function draw(now) {
       if (!picture) return;
+      const spaces = picture.spaces && picture.spaces.length ? picture.spaces : [{ name: "airspace", domain: "air", cells: picture.cells }];
       const size = 12;
-      const board = canvas.width;
-      const cell = board / size;
-      ctx.clearRect(0, 0, board, board);
-      picture.cells.forEach((score, index) => {
-        const column = index % size;
-        const row = Math.floor(index / size);
-        const x = column * cell;
-        const y = row * cell;
-        if (score >= 0.9) {
-          ctx.fillStyle = "#e10600";
-          ctx.fillRect(x + 4, y + 4, cell - 8, cell - 8);
-        } else if (score > 0.05) {
-          ctx.fillStyle = "rgba(225, 6, 0, 0.45)";
-          ctx.fillRect(x + 4, y + 4, cell - 8, cell - 8);
-        }
-        ctx.strokeStyle = "rgba(184, 184, 184, 0.85)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x, y, cell, cell);
-      });
-      const cx = board / 2;
-      const cy = board / 2;
+      const gap = 28;
+      const axis = 42;
+      const gridW = (canvas.width - 16 - gap * (spaces.length - 1) - axis * spaces.length) / spaces.length;
+      const cell = gridW / size;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       const angle = ((now / 4000) % 1) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.sin(angle) * board / 2, cy - Math.cos(angle) * board / 2);
-      ctx.strokeStyle = "#f2f2f2";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = "#f2f2f2";
-      ctx.beginPath();
-      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-      ctx.fill();
-      const marks = new Map();
-      entries.forEach((entry) => {
-        const key = entry.cellColumn + "," + entry.cellRow;
-        const label = marks.get(key) || "";
-        if (!label.includes(entry.mark)) marks.set(key, label + entry.mark);
-      });
-      ctx.fillStyle = "#fff";
-      ctx.font = "600 22px Segoe UI, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      marks.forEach((label, key) => {
-        const [column, row] = key.split(",").map(Number);
-        ctx.fillText(label, column * cell + cell / 2, row * cell + cell / 2);
+      spaces.forEach((space, index) => {
+        const originX = 8 + axis + index * (gridW + axis + gap);
+        const originY = 28;
+        ctx.fillStyle = "#e10600";
+        ctx.font = "600 16px Segoe UI, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(String(space.name).toUpperCase(), originX, 18);
+        ctx.font = "12px Segoe UI, sans-serif";
+        ctx.fillStyle = "#8a8a8a";
+        for (let n = 0; n < size; n++) {
+          const dec = (n / 10).toFixed(1);
+          ctx.textAlign = "center";
+          ctx.fillText(dec, originX + n * cell + cell / 2, originY + gridW + 16);
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.fillText(dec, originX - 6, originY + n * cell + cell / 2);
+          ctx.textBaseline = "alphabetic";
+        }
+        const marks = new Map();
+        entries.filter((entry) => entry.domain === space.domain).forEach((entry) => {
+          const key = entry.cellColumn + "," + entry.cellRow;
+          const label = marks.get(key) || "";
+          if (!label.includes(entry.mark)) marks.set(key, label + entry.mark);
+        });
+        space.cells.forEach((score, cellIndex) => {
+          const column = cellIndex % size;
+          const row = Math.floor(cellIndex / size);
+          const x = originX + column * cell;
+          const y = originY + row * cell;
+          if (score >= 0.9) {
+            ctx.fillStyle = "#e10600";
+            ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+          } else if (score > 0.05) {
+            ctx.fillStyle = "rgba(225, 6, 0, " + (0.28 + score * 0.35) + ")";
+            ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+          }
+          ctx.strokeStyle = "rgba(184, 184, 184, 0.7)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, cell, cell);
+          if (score > 0.05) {
+            const mark = marks.get(column + "," + row) || "";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = "#fff";
+            if (mark) {
+              ctx.font = "600 13px Segoe UI, sans-serif";
+              ctx.fillText(mark, x + cell / 2, y + cell / 2 - 7);
+              ctx.font = "11px Segoe UI, sans-serif";
+              ctx.fillText(Number(score).toFixed(2), x + cell / 2, y + cell / 2 + 8);
+            } else {
+              ctx.font = "12px Segoe UI, sans-serif";
+              ctx.fillText(Number(score).toFixed(2), x + cell / 2, y + cell / 2);
+            }
+          }
+        });
+        const cx = originX + gridW / 2;
+        const cy = originY + gridW / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.sin(angle) * gridW / 2, cy - Math.cos(angle) * gridW / 2);
+        ctx.strokeStyle = "#f2f2f2";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "#f2f2f2";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fill();
       });
       requestAnimationFrame(draw);
     }
@@ -220,7 +259,8 @@
       entries = picture.entries;
       const echo = picture.echoLevelDbfs + " dBFS at " + meters(picture.echoRangeMeters);
       document.querySelector("#board-meta").innerHTML =
-        "<b>" + entries.length + "</b> identifiers · sample echo " + echo +
+        "<b>AIRSPACE</b> · <b>GROUNDSPACE</b> · <b>SEASPACE</b> · " +
+        entries.length + " identifiers · sample echo " + echo +
         " · Wi-Fi hidden " + picture.hiddenWifi +
         " · portals hidden " + picture.hiddenPortals +
         " · " + picture.protection;

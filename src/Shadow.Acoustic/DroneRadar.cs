@@ -27,6 +27,16 @@ public sealed record RadarPicture
     public required int HiddenPortals { get; init; }
     public int HiddenMesh { get; init; }
     public double[] Cells { get; init; } = [];
+    public bool EchoDetected { get; init; }
+    public double? EchoRangeMeters { get; init; }
+    public IReadOnlyList<RadarSpace> Spaces { get; init; } = [];
+}
+
+public sealed record RadarSpace
+{
+    public required string Name { get; init; }
+    public required string Domain { get; init; }
+    public required double[] Cells { get; init; }
 }
 
 /// <summary>
@@ -70,6 +80,27 @@ public static class RadarGrid
 
         foreach (var contact in contacts)
         {
+            if (contact.CellColumn < 0 || contact.CellRow < 0)
+                continue;
+            int index = contact.CellRow * Size + contact.CellColumn;
+            if (index < 0 || index >= cells.Length)
+                continue;
+            cells[index] = Math.Max(cells[index], contact.Pinned ? 1 : 0.62);
+        }
+
+        return cells;
+    }
+
+    public static double[] PaintSpace(IReadOnlyList<DroneModel> contacts, string domain, bool echoDetected, double? echoRange)
+    {
+        var cells = new double[Size * Size];
+        if (echoDetected && echoRange is double range)
+            PaintRing(cells, range, 0.4);
+
+        foreach (var contact in contacts)
+        {
+            if (!string.Equals(contact.Domain, domain, StringComparison.OrdinalIgnoreCase))
+                continue;
             if (contact.CellColumn < 0 || contact.CellRow < 0)
                 continue;
             int index = contact.CellRow * Size + contact.CellColumn;
@@ -197,7 +228,15 @@ public static class DroneRadar
             HiddenWifi = hiddenWifi,
             HiddenPortals = hiddenPortals,
             HiddenMesh = hiddenMesh,
-            Cells = RadarGrid.Paint(models, echoDetected, rangeMeters)
+            Cells = RadarGrid.Paint(models, echoDetected, rangeMeters),
+            EchoDetected = echoDetected,
+            EchoRangeMeters = rangeMeters,
+            Spaces =
+            [
+                new RadarSpace { Name = "airspace", Domain = "air", Cells = RadarGrid.PaintSpace(models, "air", echoDetected, rangeMeters) },
+                new RadarSpace { Name = "groundspace", Domain = "land", Cells = RadarGrid.PaintSpace(models, "land", echoDetected, rangeMeters) },
+                new RadarSpace { Name = "seaspace", Domain = "sea", Cells = RadarGrid.PaintSpace(models, "sea", echoDetected, rangeMeters) }
+            ]
         };
     }
 

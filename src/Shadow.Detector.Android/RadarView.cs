@@ -15,8 +15,11 @@ public sealed class RadarView : View
     private readonly Paint _text = new() { Color = Color.ParseColor("#FFFFFF"), TextSize = 32, AntiAlias = true };
     private readonly Paint _dim = new() { Color = Color.ParseColor("#8A8A8A"), TextSize = 28, AntiAlias = true };
     private readonly Paint _heat = new() { Color = Color.ParseColor("#E10600"), AntiAlias = true };
+    private readonly Paint _decimal = new() { Color = Color.ParseColor("#FFFFFF"), TextSize = 18, AntiAlias = true };
+    private readonly Paint _label = new() { Color = Color.ParseColor("#E10600"), TextSize = 28, AntiAlias = true };
 
     private IReadOnlyList<DroneModel> _drones = [];
+    private IReadOnlyList<RadarSpace> _spaces = [];
     private double[] _cells = [];
     private int _hiddenWifi;
     private int _hiddenPortals;
@@ -35,6 +38,7 @@ public sealed class RadarView : View
     public void SetPicture(RadarPicture picture)
     {
         _drones = picture.Drones;
+        _spaces = picture.Spaces;
         _cells = picture.Cells;
         _hiddenWifi = picture.HiddenWifi;
         _hiddenPortals = picture.HiddenPortals;
@@ -64,63 +68,87 @@ public sealed class RadarView : View
         PostDelayed(Tick, 33);
     }
 
+    protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
+    {
+        int width = MeasureSpec.GetSize(widthMeasureSpec);
+        float grid = Math.Max(180, width - 96);
+        int height = (int)(24 + 3 * (40 + grid + 28) + 220);
+        SetMeasuredDimension(width, height);
+    }
+
     protected override void OnDraw(Canvas canvas)
     {
         base.OnDraw(canvas);
-        float width = Width;
-        float board = Math.Min(width - 32, Height * 0.48f);
-        float left = (width - board) / 2f;
-        float top = 16;
-        DrawRadar(canvas, left, top, board);
-        DrawSchematic(canvas, width, top + board + 16, Height - 16);
+        float bottom = DrawMatrix(canvas, Width);
+        DrawSchematic(canvas, Width, bottom, Height - 16);
     }
 
-    private void DrawRadar(Canvas canvas, float left, float top, float board)
+    private float DrawMatrix(Canvas canvas, float width)
     {
-        const int grid = 12;
-        float cell = board / grid;
-        float cx = left + board / 2f;
-        float cy = top + board / 2f;
-        _ring.Alpha = 180;
-        for (int row = 0; row < grid; row++)
-        {
-            for (int column = 0; column < grid; column++)
-            {
-                float x = left + column * cell;
-                float y = top + row * cell;
-                double score = _cells.Length == grid * grid ? _cells[row * grid + column] : 0;
-                if (score >= 0.9)
-                    canvas.DrawRect(x + 2, y + 2, x + cell - 2, y + cell - 2, _blip);
-                else if (score > 0.05)
-                {
-                    _heat.Alpha = (int)(50 + score * 150);
-                    canvas.DrawRect(x + 2, y + 2, x + cell - 2, y + cell - 2, _heat);
-                }
-
-                canvas.DrawRect(x, y, x + cell, y + cell, _ring);
-            }
-        }
-
+        IReadOnlyList<RadarSpace> spaces = _spaces.Count > 0
+            ? _spaces
+            : new[] { new RadarSpace { Name = "airspace", Domain = "air", Cells = _cells } };
+        float left = 12;
+        float top = 8;
+        float grid = Math.Max(180, width - 96);
+        float cell = grid / 12f;
+        float boxHeight = 8 + spaces.Count * (40 + grid + 28);
+        _ring.Alpha = 255;
+        canvas.DrawRect(left, top, width - 12, top + boxHeight, _ring);
+        canvas.DrawText("MATRIX", left + 16, top + 28, _label);
         float sweep = (DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond % SweepMs) / (float)SweepMs * 360f;
         double radians = sweep * Math.PI / 180.0;
-        canvas.DrawLine(cx, cy, cx + board / 2f * (float)Math.Sin(radians), cy - board / 2f * (float)Math.Cos(radians), _sweep);
-
-        foreach (var contact in _drones)
+        float cursor = top + 36;
+        foreach (var space in spaces)
         {
-            if (contact.CellColumn < 0 || contact.CellRow < 0)
-                continue;
-            canvas.DrawText(
-                AirframeSketch.Mark(contact.Kind),
-                left + contact.CellColumn * cell + 4,
-                top + contact.CellRow * cell + cell - 6,
-                _dim);
+            canvas.DrawText(space.Name.ToUpperInvariant(), left + 56, cursor + 24, _label);
+            float originX = left + 48;
+            float originY = cursor + 32;
+            for (int n = 0; n < 12; n++)
+            {
+                string dec = (n / 10.0).ToString("0.0");
+                canvas.DrawText(dec, originX + n * cell + 2, originY + grid + 18, _dim);
+                canvas.DrawText(dec, originX - 36, originY + n * cell + cell - 4, _dim);
+            }
+
+            _ring.Alpha = 180;
+            for (int row = 0; row < 12; row++)
+            {
+                for (int column = 0; column < 12; column++)
+                {
+                    float x = originX + column * cell;
+                    float y = originY + row * cell;
+                    double score = space.Cells.Length == 144 ? space.Cells[row * 12 + column] : 0;
+                    if (score >= 0.9)
+                        canvas.DrawRect(x + 1, y + 1, x + cell - 1, y + cell - 1, _blip);
+                    else if (score > 0.05)
+                    {
+                        _heat.Alpha = (int)(50 + score * 150);
+                        canvas.DrawRect(x + 1, y + 1, x + cell - 1, y + cell - 1, _heat);
+                    }
+
+                    canvas.DrawRect(x, y, x + cell, y + cell, _ring);
+                    if (score > 0.05)
+                        canvas.DrawText(score.ToString("0.00"), x + 2, y + cell / 2f + 6, _decimal);
+                }
+            }
+
+            float cx = originX + grid / 2f;
+            float cy = originY + grid / 2f;
+            canvas.DrawLine(cx, cy, cx + grid / 2f * (float)Math.Sin(radians), cy - grid / 2f * (float)Math.Cos(radians), _sweep);
+            foreach (var contact in _drones)
+            {
+                if (!string.Equals(contact.Domain, space.Domain, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (contact.CellColumn < 0 || contact.CellRow < 0)
+                    continue;
+                canvas.DrawText(AirframeSketch.Mark(contact.Kind), originX + contact.CellColumn * cell + 4, originY + contact.CellRow * cell + 18, _text);
+            }
+
+            cursor += 40 + grid + 28;
         }
 
-        canvas.DrawText(
-            _drones.Count == 0 ? "No contacts" : $"{_drones.Count} contact{(_drones.Count == 1 ? "" : "s")}",
-            24,
-            top + board + 22,
-            _text);
+        return top + boxHeight + 8;
     }
 
     private void DrawSchematic(Canvas canvas, float width, float top, float bottom)

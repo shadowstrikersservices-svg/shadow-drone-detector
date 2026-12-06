@@ -73,48 +73,71 @@ def main():
     f_tiny = font(FONT, 15)
 
     text(draw, "SHADOW STRIKER SERVICES INCORPORATED", (72, 48), f_label, RED)
-    text(draw, "12×12 radar", (72, 78), f_title, WHITE)
-    text(draw, "The board is red, black, grey, silver, chrome, and white. The models keep their own pictures and the detector’s readings.", (72, 148), f_sub, GREY)
+    text(draw, "Matrix radar", (72, 78), f_title, WHITE)
+    text(draw, "One box. Airspace, groundspace, and sea space. 0.40 is the ping. 1.00 is a pin. The axis is 0.0 to 1.1.", (72, 148), f_sub, GREY)
 
-    board = 1500
-    left, top = 72, 220
-    cell = board / 12
-    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
-    odraw = ImageDraw.Draw(overlay)
-    for row in range(12):
-        for column in range(12):
-            score = cells[row * 12 + column]
-            x = left + column * cell
-            y = top + row * cell
-            if score >= 0.9:
-                odraw.rectangle([sx(x + 5), sx(y + 5), sx(x + cell - 5), sx(y + cell - 5)], fill=(*RED[:3], 235))
-            elif score > 0.05:
-                odraw.rectangle([sx(x + 5), sx(y + 5), sx(x + cell - 5), sx(y + cell - 5)], fill=(*RED[:3], int(70 + score * 90)))
-            odraw.rectangle([sx(x), sx(y), sx(x + cell), sx(y + cell)], outline=GRID_LINE, width=max(1, sx(1.4)))
-    image.alpha_composite(overlay)
-
-    cx, cy = left + board / 2, top + board / 2
-    sweep = math.radians(38)
-    draw.line(
-        [(sx(cx), sx(cy)), (sx(cx + board / 2 * math.sin(sweep)), sx(cy - board / 2 * math.cos(sweep)))],
-        fill=CHROME,
-        width=sx(3),
-    )
-    draw.ellipse([sx(cx - 7), sx(cy - 7), sx(cx + 7), sx(cy + 7)], fill=CHROME)
-
-    marks = {}
-    for entry in entries:
-        key = (entry["cellColumn"], entry["cellRow"])
-        marks.setdefault(key, "")
-        if entry["mark"] not in marks[key]:
-            marks[key] += entry["mark"]
-    for (column, row), label in marks.items():
-        text(draw, label, (left + column * cell + cell / 2, top + row * cell + cell / 2), f_mark, WHITE, anchor="mm")
-
-    text(draw, "SENSOR", (cx + 16, cy - 28), f_tiny, GREY)
-    text(draw, "257 m", (left + board - 8, top - 24), f_small, GREY, anchor="rt")
+    spaces = picture.get("spaces") or [{"name": "airspace", "domain": "air", "cells": cells}]
+    box_left, box_top, box_w, box_h = 72, 210, 1520, 1860
+    draw.rectangle([sx(box_left), sx(box_top), sx(box_left + box_w), sx(box_top + box_h)], outline=SILVER, width=sx(2))
+    text(draw, "MATRIX", (box_left + 18, box_top + 14), f_label, RED)
     echo = picture["echoRangeMeters"]
-    text(draw, f"{meters(echo)} ring    echo {picture['echoLevelDbfs']:.0f} dBFS", (left, top + board + 16), f_small, RED)
+    text(draw, f"{meters(echo)} ring    echo {picture['echoLevelDbfs']:.0f} dBFS", (box_left + box_w - 18, box_top + 14), f_small, GREY, anchor="rt")
+    f_dec = font(FONT, 11)
+    slot = (box_h - 48) / len(spaces)
+    for index, space in enumerate(spaces):
+        slot_top = box_top + 42 + index * slot
+        text(draw, space["name"].upper(), (box_left + 64, slot_top), f_label, RED)
+        grid = min(520, slot - 58)
+        cell = grid / 12
+        origin_x = box_left + 70
+        origin_y = slot_top + 28
+        space_cells = space["cells"]
+        marks = {}
+        for entry in entries:
+            if entry["domain"] != space["domain"]:
+                continue
+            key = (entry["cellColumn"], entry["cellRow"])
+            marks.setdefault(key, "")
+            if entry["mark"] not in marks[key]:
+                marks[key] += entry["mark"]
+        overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
+        odraw = ImageDraw.Draw(overlay)
+        for row in range(12):
+            for column in range(12):
+                score = space_cells[row * 12 + column]
+                x = origin_x + column * cell
+                y = origin_y + row * cell
+                if score >= 0.9:
+                    odraw.rectangle([sx(x + 2), sx(y + 2), sx(x + cell - 2), sx(y + cell - 2)], fill=(*RED[:3], 235))
+                elif score > 0.05:
+                    odraw.rectangle([sx(x + 2), sx(y + 2), sx(x + cell - 2), sx(y + cell - 2)], fill=(*RED[:3], int(70 + score * 90)))
+                odraw.rectangle([sx(x), sx(y), sx(x + cell), sx(y + cell)], outline=GRID_LINE, width=max(1, sx(1)))
+        image.alpha_composite(overlay)
+        for row in range(12):
+            for column in range(12):
+                score = space_cells[row * 12 + column]
+                if score <= 0.05:
+                    continue
+                x = origin_x + column * cell
+                y = origin_y + row * cell
+                mark = marks.get((column, row), "")
+                if mark:
+                    text(draw, mark, (x + cell / 2, y + cell / 2 - 7), f_tiny, WHITE, anchor="mm")
+                    text(draw, f"{score:.2f}", (x + cell / 2, y + cell / 2 + 8), f_dec, WHITE, anchor="mm")
+                else:
+                    text(draw, f"{score:.2f}", (x + cell / 2, y + cell / 2), f_dec, WHITE, anchor="mm")
+        for n in range(12):
+            dec = f"{n / 10:.1f}"
+            text(draw, dec, (origin_x + n * cell + cell / 2, origin_y + grid + 4), f_dec, GREY, anchor="mt")
+            text(draw, dec, (origin_x - 8, origin_y + n * cell + cell / 2), f_dec, GREY, anchor="rm")
+        cx, cy = origin_x + grid / 2, origin_y + grid / 2
+        sweep = math.radians(38)
+        draw.line(
+            [(sx(cx), sx(cy)), (sx(cx + grid / 2 * math.sin(sweep)), sx(cy - grid / 2 * math.cos(sweep)))],
+            fill=CHROME,
+            width=sx(2),
+        )
+        draw.ellipse([sx(cx - 4), sx(cy - 4), sx(cx + 4), sx(cy + 4)], fill=CHROME)
 
     panel_x = 1660
     row_h = 250

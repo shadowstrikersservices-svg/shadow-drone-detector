@@ -39,7 +39,7 @@ dotnet publish src/Shadow.Detector.Android -c Release -f net8.0-android -r andro
 
 The phone app needs the microphone permission. The probe chirp is audible and short.
 
-The radar colors are red, black, grey, silver, chrome, and white. Identifier pictures keep the model’s own color. The Windows and Android boards still draw the turning schematic. The web node below is the place to see each model’s picture next to its readings.
+The radar is one box with three decimal matrices: airspace, groundspace, and sea space. Axis labels run from 0.0 to 1.1. A cell shows 0.40 for the ping ring and 1.00 when a contact is pinned. Colors are red, black, grey, silver, chrome, and white. Identifier pictures keep the model’s own color. The Windows and Android boards still draw the turning schematic. The web node below is the place to see each model’s picture next to its readings.
 
 ## Identifier node
 

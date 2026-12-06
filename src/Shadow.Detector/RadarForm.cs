@@ -56,7 +56,7 @@ sealed class RadarForm : Form
     {
         Text = "Shadow Striker Services radar";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 900);
+        ClientSize = new Size(1080, 860);
         BackColor = Color.FromArgb(0, 0, 0);
         DoubleBuffered = true;
         var timer = new System.Windows.Forms.Timer { Interval = 33 };
@@ -84,48 +84,72 @@ sealed class RadarForm : Form
         using var font = new Font("Segoe UI", 11f);
         using var small = new Font("Segoe UI", 9f);
 
-        const int grid = RadarGrid.Size;
-        float board = 420;
-        float left = (ClientSize.Width - board) / 2f;
-        float top = 16;
-        float cell = board / grid;
-        float cx = left + board / 2f;
-        float cy = top + board / 2f;
-        var cells = _picture.Cells;
+        IReadOnlyList<RadarSpace> spaces = _picture.Spaces.Count > 0
+            ? _picture.Spaces
+            : new[] { new RadarSpace { Name = "airspace", Domain = "air", Cells = _picture.Cells } };
+        using var boxPen = new Pen(Color.FromArgb(184, 184, 184), 2);
         using var heat = new SolidBrush(Color.FromArgb(90, 225, 6, 0));
-        for (int row = 0; row < grid; row++)
-        {
-            for (int column = 0; column < grid; column++)
-            {
-                float x = left + column * cell;
-                float y = top + row * cell;
-                double score = cells.Length == grid * grid ? cells[row * grid + column] : 0;
-                if (score >= 0.9)
-                    canvas.FillRectangle(blip, x + 2, y + 2, cell - 4, cell - 4);
-                else if (score > 0.05)
-                {
-                    heat.Color = Color.FromArgb((int)(80 + score * 100), 225, 6, 0);
-                    canvas.FillRectangle(heat, x + 2, y + 2, cell - 4, cell - 4);
-                }
-
-                canvas.DrawRectangle(ring, x, y, cell, cell);
-            }
-        }
+        using var decimalFont = new Font("Segoe UI", 7f);
+        float boxLeft = 16;
+        float boxTop = 12;
+        float boxWidth = ClientSize.Width - 32;
+        float gap = 18;
+        float axis = 28;
+        float gridWidth = (boxWidth - 16 - gap * (spaces.Count - 1) - axis * spaces.Count) / spaces.Count;
+        float cell = gridWidth / RadarGrid.Size;
+        float boxHeight = 36 + gridWidth + 22;
+        canvas.DrawRectangle(boxPen, boxLeft, boxTop, boxWidth, boxHeight);
 
         float sweepAngle = (Environment.TickCount64 % SweepMs) / (float)SweepMs * 360f;
         double sweepRadians = sweepAngle * Math.PI / 180.0;
-        canvas.DrawLine(sweep, cx, cy, cx + board / 2f * (float)Math.Sin(sweepRadians), cy - board / 2f * (float)Math.Cos(sweepRadians));
-
-        foreach (var contact in _picture.Drones)
+        for (int index = 0; index < spaces.Count; index++)
         {
-            if (contact.CellColumn < 0 || contact.CellRow < 0)
-                continue;
-            float x = left + contact.CellColumn * cell + 6;
-            float y = top + contact.CellRow * cell + cell - 8;
-            canvas.DrawString(AirframeSketch.Mark(contact.Kind), small, title, x, y);
+            var space = spaces[index];
+            float originX = boxLeft + 8 + axis + index * (gridWidth + axis + gap);
+            float originY = boxTop + 28;
+            canvas.DrawString(space.Name.ToUpperInvariant(), small, blip, originX, boxTop + 8);
+            for (int n = 0; n < RadarGrid.Size; n++)
+            {
+                string dec = (n / 10.0).ToString("0.0");
+                canvas.DrawString(dec, decimalFont, dim, originX + n * cell + 1, originY + gridWidth + 1);
+                canvas.DrawString(dec, decimalFont, dim, originX - 24, originY + n * cell + 1);
+            }
+
+            for (int row = 0; row < RadarGrid.Size; row++)
+            {
+                for (int column = 0; column < RadarGrid.Size; column++)
+                {
+                    float x = originX + column * cell;
+                    float y = originY + row * cell;
+                    double score = space.Cells.Length == RadarGrid.Size * RadarGrid.Size ? space.Cells[row * RadarGrid.Size + column] : 0;
+                    if (score >= 0.9)
+                        canvas.FillRectangle(blip, x + 1, y + 1, cell - 2, cell - 2);
+                    else if (score > 0.05)
+                    {
+                        heat.Color = Color.FromArgb((int)(70 + score * 110), 225, 6, 0);
+                        canvas.FillRectangle(heat, x + 1, y + 1, cell - 2, cell - 2);
+                    }
+
+                    canvas.DrawRectangle(ring, x, y, cell, cell);
+                    if (score > 0.05)
+                        canvas.DrawString(score.ToString("0.00"), decimalFont, title, x + 2, y + cell / 2f - 6);
+                }
+            }
+
+            float cx = originX + gridWidth / 2f;
+            float cy = originY + gridWidth / 2f;
+            canvas.DrawLine(sweep, cx, cy, cx + gridWidth / 2f * (float)Math.Sin(sweepRadians), cy - gridWidth / 2f * (float)Math.Cos(sweepRadians));
+            foreach (var contact in _picture.Drones)
+            {
+                if (!string.Equals(contact.Domain, space.Domain, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (contact.CellColumn < 0 || contact.CellRow < 0)
+                    continue;
+                canvas.DrawString(AirframeSketch.Mark(contact.Kind), small, title, originX + contact.CellColumn * cell + 2, originY + contact.CellRow * cell + 1);
+            }
         }
 
-        float textY = top + board + 28;
+        float textY = boxTop + boxHeight + 16;
         var drones = _picture.Drones;
         string count = drones.Count == 0 ? "No contacts" : $"{drones.Count} contact{(drones.Count == 1 ? "" : "s")}";
         canvas.DrawString(count, font, title, 24, textY);
