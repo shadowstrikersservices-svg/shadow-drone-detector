@@ -3,6 +3,7 @@
   "name": "shadowdronedetector.zip",
   "items": [
     "Shadow Drone Detector.sh",
+    "shadow-detector.aarch64",
     "shadowdronedetector"
   ],
   "items_opt": null,

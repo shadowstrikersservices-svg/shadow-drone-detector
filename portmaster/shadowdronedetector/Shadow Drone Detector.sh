@@ -43,25 +43,41 @@ while [ -L "$SOURCE" ]; do
   esac
 done
 PORTS_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-GAMEDIR="$PORTS_DIR/shadowdronedetector"
-if [ ! -d "$GAMEDIR" ] && [ -n "$directory" ] && [ -d "/$directory/ports/shadowdronedetector" ]; then
-  GAMEDIR="/$directory/ports/shadowdronedetector"
-fi
+# KNULLI launches the .sh from the root of /userdata/roms/ports.
+# The program has to sit in that same folder, not only inside a subfolder.
+BIN=""
+for candidate in \
+  "$PORTS_DIR/shadow-detector.aarch64" \
+  "$PORTS_DIR/shadow-detector" \
+  "$PORTS_DIR/shadowdronedetector/shadow-detector.aarch64" \
+  "$PORTS_DIR/shadowdronedetector/shadow-detector"
+do
+  if [ -f "$candidate" ]; then
+    BIN="$candidate"
+    break
+  fi
+done
 
+GAMEDIR="$PORTS_DIR/shadowdronedetector"
 CONFDIR="$GAMEDIR/conf"
-mkdir -p "$CONFDIR" "$GAMEDIR"
-cd "$GAMEDIR" || {
-  echo "Could not open $GAMEDIR"
-  echo "On KNULLI the script and the shadowdronedetector folder both belong in /userdata/roms/ports/"
+mkdir -p "$CONFDIR"
+ARCH="${DEVICE_ARCH:-aarch64}"
+if [ -z "$BIN" ]; then
+  echo "Missing shadow-detector.aarch64"
+  echo "On KNULLI these files belong together in /userdata/roms/ports/ :"
+  echo "  Shadow Drone Detector.sh"
+  echo "  shadow-detector.aarch64"
+  ls -la "$PORTS_DIR"
   sleep 12
   exit 1
-}
+fi
 
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
 echo "Shadow Drone Detector"
 echo "Ports folder: $PORTS_DIR"
 echo "Game folder: $GAMEDIR"
+echo "Program: $BIN"
 echo "PortMaster: ${controlfolder:-none}"
 
 export XDG_DATA_HOME="$CONFDIR"
@@ -75,19 +91,6 @@ if [ -z "$SDL_VIDEODRIVER" ]; then
   export SDL_VIDEODRIVER=kmsdrm
 fi
 export SDL_VIDEO_KMSDRM_DEV_INDEX="${SDL_VIDEO_KMSDRM_DEV_INDEX:-0}"
-
-ARCH="${DEVICE_ARCH:-aarch64}"
-BIN="$GAMEDIR/shadow-detector.${ARCH}"
-if [ ! -f "$BIN" ] && [ -f "$GAMEDIR/shadow-detector.aarch64" ]; then
-  BIN="$GAMEDIR/shadow-detector.aarch64"
-  ARCH="aarch64"
-fi
-if [ ! -f "$BIN" ]; then
-  echo "Missing $BIN"
-  ls -la "$GAMEDIR"
-  sleep 12
-  exit 1
-fi
 
 $ESUDO chmod +x "$BIN"
 
