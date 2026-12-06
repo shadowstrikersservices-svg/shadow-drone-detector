@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Shadow Drone Detector.sh</path>
+    <name>Shadow Drone Detector</name>
+    <desc>Chirp echo probe for aarch64 handhelds. Opens into probe. PulseAudio or PipeWire is required. An SDR dongle stays off unless it is plugged in.</desc>
+    <releasedate>20261206T000000</releasedate>
+    <developer>Shadow Striker Services</developer>
+    <publisher>Shadow Striker Services</publisher>
+    <genre>Utility</genre>
+  </game>
+</gameList>

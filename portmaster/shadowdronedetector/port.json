@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "name": "shadowdronedetector.zip",
+  "items": [
+    "Shadow Drone Detector.sh",
+    "shadowdronedetector"
+  ],
+  "items_opt": null,
+  "attr": {
+    "title": "Shadow Drone Detector",
+    "desc": "Listen and probe detector. The chirp repeats every 3 seconds. The speed slider, camera and radio, and local time, weather, and events are in the Windows app. This handheld port runs the Linux probe on the device's own speaker and mic.",
+    "inst": "Ready to run on aarch64. Needs PulseAudio or PipeWire. No SDR dongle is used unless one is plugged in. Copy this zip into PortMaster and install it.",
+    "genres": [
+      "utility"
+    ],
+    "porter": [
+      "Shadow Striker Services"
+    ],
+    "image": {},
+    "rtr": true,
+    "runtime": null,
+    "reqs": [],
+    "arch": [
+      "aarch64"
+    ]
+  }
+}

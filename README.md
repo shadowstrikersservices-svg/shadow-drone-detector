@@ -51,6 +51,7 @@ Download the built apps on the phone or the PC from the `v1.6.0` release:
 
 - Windows: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.6.0/shadow-detector-win-x64.exe
 - Linux: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.6.0/shadow-detector-linux-x64
+- PortMaster (aarch64 handheld): https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.6.0/shadowdronedetector.zip
 
 Double-click `shadow-detector-win-x64.exe` to open the radar. It probes on its own. The probe is a 25 ms chirp from 1 kHz to 4 kHz. The echo delay is the range, and the echo level at that range is the size. `listen` and `probe` still select the mode. On Linux, `chmod +x shadow-detector-linux-x64` and run `./shadow-detector-linux-x64`. Linux needs PulseAudio, PipeWire, or ALSA.
 
