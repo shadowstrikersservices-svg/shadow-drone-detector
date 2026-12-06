@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""4K plate of the 4D box radar and the identifier pictures with their readings."""
+"""4K plate of the 4D box radar. Identifier models and their cells are not drawn."""
 
 import json
 import math
@@ -9,7 +9,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 PICTURE = ROOT / "identifiers" / "picture.json"
-IMAGES = ROOT / "identifiers" / "images"
 OUT = Path("/opt/cursor/artifacts/shadow-radar-5d-4k.png")
 COPY = ROOT / "identifiers" / "shadow-radar-5d-4k.png"
 
@@ -47,41 +46,28 @@ def meters(value):
     return f"{value:.1f} m"
 
 
-def paste_photo(canvas, filename, x, y, size):
-    photo = Image.open(IMAGES / filename).convert("RGBA")
-    box = sx(size)
-    photo.thumbnail((box, box), Image.Resampling.LANCZOS)
-    plate = Image.new("RGBA", (box, box), (0, 0, 0, 0))
-    plate.paste(photo, ((box - photo.width) // 2, (box - photo.height) // 2), photo)
-    canvas.alpha_composite(plate, (sx(x), sx(y)))
-
-
 def main():
     picture = json.loads(PICTURE.read_text())
-    entries = picture["entries"]
     image = Image.new("RGBA", (W * SCALE, H * SCALE), BG)
     draw = ImageDraw.Draw(image)
     f_title = font(FONT_SEMI, 48)
     f_label = font(FONT_MED, 16)
     f_sub = font(FONT, 20)
     f_small = font(FONT, 16)
-    f_name = font(FONT_SEMI, 32)
-    f_body = font(FONT, 22)
-    f_tiny = font(FONT, 15)
+    f_dec = font(FONT, 18)
 
     text(draw, "SHADOW STRIKER SERVICES INCORPORATED", (72, 48), f_label, RED)
     text(draw, "4D box radar", (72, 78), f_title, WHITE)
-    text(draw, "X and Y are the decimal board. Z is sea, ground, and air. W is the reading.", (72, 148), f_sub, GREY)
+    text(draw, "X and Y are the decimal board. Z is sea, ground, and air. W is the reading. Identifier models stay off the box.", (72, 148), f_sub, GREY)
 
-    box_left, box_top, box_w, box_h = 72, 210, 1520, 1860
+    box_left, box_top, box_w, box_h = 160, 210, 3520, 1860
     draw.rectangle([sx(box_left), sx(box_top), sx(box_left + box_w), sx(box_top + box_h)], outline=SILVER, width=sx(2))
     text(draw, "4D BOX", (box_left + 18, box_top + 14), f_label, RED)
     echo = picture["echoRangeMeters"]
     text(draw, f"{meters(echo)} ring    echo {picture['echoLevelDbfs']:.0f} dBFS", (box_left + box_w - 18, box_top + 14), f_small, GREY, anchor="rt")
-    f_dec = font(FONT, 13)
-    scale = 560
-    ox = box_left + box_w * 0.40
-    oy = box_top + 820
+    scale = 720
+    ox = box_left + box_w * 0.5
+    oy = box_top + 980
 
     def project(x, y, z):
         return (ox + (x - y) * 0.8660254 * scale, oy + (x + y) * 0.5 * scale - z * scale)
@@ -141,56 +127,11 @@ def main():
         2,
     )
 
-    def space_z(domain):
-        if domain == "sea":
-            return 0.16
-        if domain == "land":
-            return 0.5
-        return 0.84
-
-    def space_word(domain):
-        if domain == "sea":
-            return "SEA"
-        if domain == "land":
-            return "GROUND"
-        return "AIR"
-
-    rail_x = ox + scale * 1.15
-    for index, entry in enumerate(entries):
-        x = (entry["cellColumn"] + 0.5) / 12
-        y = (entry["cellRow"] + 0.5) / 12
-        z = space_z(entry["domain"])
-        spot = project(x, y, z)
-        label_y = oy - scale * 0.95 + index * 28
-        segment(project(x, y, 0.02), spot, (*CHROME[:3], 120), 1)
-        segment(spot, (rail_x - 12, label_y), (*SILVER[:3], 120), 1)
-        r = 7 if entry["pinned"] else 5
-        fill = RED if entry["pinned"] else CHROME
-        draw.ellipse([sx(spot[0] - r), sx(spot[1] - r), sx(spot[0] + r), sx(spot[1] + r)], fill=fill)
-        reading = "1.00" if entry["pinned"] else "0.62"
-        text(draw, f"{entry['mark']} {space_word(entry['domain'])}  {reading}", (rail_x, label_y), f_tiny, WHITE, anchor="lm")
-
-    panel_x = 1660
-    row_h = 250
-    photo = 220
-    for index, entry in enumerate(entries):
-        y = 210 + index * row_h
-        paste_photo(image, entry["image"], panel_x, y, photo)
-        tx = panel_x + photo + 28
-        military = "   MIL" if entry["military"] else ""
-        fix = "PINNED" if entry["pinned"] else "RADIO ONLY"
-        text(draw, entry["name"], (tx, y + 8), f_name, WHITE)
-        text(draw, f"{entry['kind']}   {entry['domain']}{military}", (tx, y + 52), f_body, RED if entry["military"] else SILVER)
-        text(draw, f"{entry['wingspanMeters']:.2f} m    {entry['sizeClass']}    {entry['rotors']} rotors", (tx, y + 86), f_body, WHITE)
-        text(draw, f"cell {entry['cellColumn']},{entry['cellRow']}    {meters(entry['rangeMeters'])}    {entry['signal']} dBm    {fix}", (tx, y + 120), f_body, CHROME)
-        text(draw, entry["apId"], (tx, y + 154), f_body, GREY)
-        text(draw, entry["why"], (tx, y + 188), f_body, GREY)
-
     OUT.parent.mkdir(parents=True, exist_ok=True)
     final = image.resize((W, H), Image.Resampling.LANCZOS).convert("RGB")
     final.save(OUT, "PNG", optimize=True)
     final.save(COPY, "PNG", optimize=True)
-    print(OUT, COPY, final.size, len(entries))
+    print(OUT, COPY, final.size)
 
 
 if __name__ == "__main__":
