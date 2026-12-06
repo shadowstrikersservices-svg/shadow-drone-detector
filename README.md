@@ -37,6 +37,13 @@ dotnet publish src/Shadow.Detector -c Release -f net8.0 -r linux-x64 --self-cont
 dotnet publish src/Shadow.Detector.Android -c Release -f net8.0-android -r android-arm64
 ```
 
+Download the built apps on the phone or the PC from the `v1.5.0` release:
+
+- Windows: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.5.0/shadow-detector-win-x64.exe
+- Linux: https://github.com/shadowstrikersservices-svg/shadow-drone-detector/releases/download/v1.5.0/shadow-detector-linux-x64
+
+On Windows, run `shadow-detector-win-x64.exe listen` or `shadow-detector-win-x64.exe probe`. On Linux, `chmod +x shadow-detector-linux-x64` and run `./shadow-detector-linux-x64 listen` or `./shadow-detector-linux-x64 probe`. Linux needs PulseAudio or PipeWire.
+
 The phone app needs the microphone permission. The probe chirp is audible and short.
 
 The radar is one 4D box. X and Y are the decimal board, labeled 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading, 0.40 for the ping and 1.00 when a contact is pinned. The inner cube is that fourth axis. Colors are red, black, grey, silver, chrome, and white. Identifier models and their cells are not drawn on the box. The Windows and Android boards still draw the turning schematic for a live contact. The web node below keeps each model’s picture with its readings, without a cell.

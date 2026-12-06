@@ -211,7 +211,7 @@ public sealed class PulseDuplex : IAcousticDuplex
     [DllImport("libpulse-simple.so.0", EntryPoint = "pa_simple_free")]
     private static extern void SimpleFree(IntPtr stream);
 
-    [DllImport("libpulse-simple.so.0", EntryPoint = "pa_simple_strerror")]
+    [DllImport("libpulse.so.0", EntryPoint = "pa_strerror")]
     private static extern IntPtr SimpleStrerror(int error);
 
     [StructLayout(LayoutKind.Sequential)]
