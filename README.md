@@ -20,9 +20,9 @@ The signal-processing tests run on any OS with the .NET 8 SDK:
 dotnet test
 ```
 
-`listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays one chirp and prints one JSON object.
+`listen` prints one JSON object per 100 ms frame until Ctrl+C. `probe` plays a chirp every 3 seconds and prints one JSON object each time, until Ctrl+C.
 
-Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android 1.1 runs the same listen and probe session. On Android 10 and later, allow the capture prompt so playback audio is the speaker loopback. If that prompt is denied, listen still returns the mic, and probe lines the chirp up with the direct hit. Each return is appended to `returns.jsonl`, and the latest one is also `last-return.json`.
+Windows uses WASAPI. Linux uses PulseAudio or PipeWire (`libpulse-simple.so.0`). Android 1.2 runs the same listen and probe session. Probe plays the chirp again every 3 seconds until Stop. On Android 10 and later, allow the capture prompt so playback audio is the speaker loopback. If that prompt is denied, listen still returns the mic, and probe lines the chirp up with the direct hit. Each return is appended to `returns.jsonl`, and the latest one is also `last-return.json`.
 
 ```bash
 dotnet run --project src/Shadow.Detector -f net8.0-windows -- listen

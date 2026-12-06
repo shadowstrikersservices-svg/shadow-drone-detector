@@ -38,8 +38,18 @@ try
 {
     if (args[0] == "probe")
     {
-        var result = await session.ProbeAsync(cancel.Token);
-        Console.WriteLine(JsonSerializer.Serialize(result, json));
+        var interval = TimeSpan.FromSeconds(3);
+        while (!cancel.IsCancellationRequested)
+        {
+            var started = DateTime.UtcNow;
+            var result = await session.ProbeAsync(cancel.Token);
+            Console.WriteLine(JsonSerializer.Serialize(result, json));
+            var wait = interval - (DateTime.UtcNow - started);
+            if (wait < TimeSpan.Zero)
+                wait = TimeSpan.Zero;
+            await Task.Delay(wait, cancel.Token);
+        }
+
         return 0;
     }
 

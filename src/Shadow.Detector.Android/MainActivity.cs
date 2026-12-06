@@ -17,6 +17,7 @@ public class MainActivity : Activity
     private const int AudioRequest = 20;
     private const int ProjectionRequest = 21;
     private const int LogLines = 8;
+    private static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(3);
 
     private TextView? _status;
     private TextView? _detail;
@@ -24,6 +25,7 @@ public class MainActivity : Activity
     private ProgressBar? _meter;
     private CancellationTokenSource? _run;
     private MediaProjection? _projection;
+    private int _runId;
     private bool _probeAfterConsent;
     private int _busy;
     private string? _lastJson;
@@ -46,7 +48,7 @@ public class MainActivity : Activity
 
         layout.AddView(new TextView(this)
         {
-            Text = "Shadow Detector 1.1. Same listen and probe as Windows. Allow the capture prompt so speaker audio can be ignored."
+            Text = "Shadow Detector 1.2. Probe pings every 3 seconds. Allow the capture prompt so speaker audio can be ignored."
         });
         _status = new TextView(this) { Text = "Idle" };
         _meter = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal)
@@ -85,6 +87,7 @@ public class MainActivity : Activity
             return;
 
         _run?.Cancel();
+        _run = new CancellationTokenSource();
         _probeAfterConsent = probe;
         if (OperatingSystem.IsAndroidVersionAtLeast(29))
         {
@@ -92,7 +95,7 @@ public class MainActivity : Activity
             var manager = (MediaProjectionManager?)GetSystemService(MediaProjectionService);
             if (manager != null)
             {
-                Show(probe ? "Allow the capture prompt, then the chirp plays." : "Allow the capture prompt, then listening starts.");
+                Show(probe ? "Allow the capture prompt. The chirp then repeats every 3 seconds." : "Allow the capture prompt, then listening starts.");
                 StartActivityForResult(manager.CreateScreenCaptureIntent(), ProjectionRequest);
                 return;
             }
@@ -135,19 +138,41 @@ public class MainActivity : Activity
 
     private async Task RunProbe(MediaProjection? projection)
     {
+        var token = _run?.Token ?? CancellationToken.None;
+        try
+        {
+            while (Volatile.Read(ref _busy) == 1)
+                await Task.Delay(50, token);
+        }
+        catch (System.OperationCanceledException)
+        {
+            projection?.Stop();
+            return;
+        }
+
         if (Interlocked.Exchange(ref _busy, 1) == 1)
         {
             projection?.Stop();
             return;
         }
 
+        int runId = Interlocked.Increment(ref _runId);
         ReplaceProjection(projection);
         var duplex = new AndroidDuplex(new AcousticSensor(), _projection);
-        Show("Playing one chirp.");
+        var session = new AcousticSession(new AcousticSensor(), duplex);
+        Show("Probe ping every 3 seconds. Press Stop to end.");
         try
         {
-            var result = await new AcousticSession(new AcousticSensor(), duplex).ProbeAsync();
-            Accept(result, duplex.SpeakerTap);
+            while (!token.IsCancellationRequested)
+            {
+                var started = DateTime.UtcNow;
+                var result = await session.ProbeAsync(token);
+                Accept(result, duplex.SpeakerTap);
+                var wait = ProbeInterval - (DateTime.UtcNow - started);
+                if (wait < TimeSpan.Zero)
+                    wait = TimeSpan.Zero;
+                await Task.Delay(wait, token);
+            }
         }
         catch (System.OperationCanceledException)
         {
@@ -159,8 +184,7 @@ public class MainActivity : Activity
         }
         finally
         {
-            Interlocked.Exchange(ref _busy, 0);
-            ReleaseProjection();
+            FinishRun(runId);
         }
     }
 
@@ -172,8 +196,9 @@ public class MainActivity : Activity
             return;
         }
 
+        int runId = Interlocked.Increment(ref _runId);
         ReplaceProjection(projection);
-        _run = new CancellationTokenSource();
+        _run ??= new CancellationTokenSource();
         var token = _run.Token;
         var duplex = new AndroidDuplex(new AcousticSensor(), _projection);
         Show("Listening. Press Stop to end.");
@@ -193,9 +218,15 @@ public class MainActivity : Activity
         }
         finally
         {
-            Interlocked.Exchange(ref _busy, 0);
-            ReleaseProjection();
+            FinishRun(runId);
         }
+    }
+
+    private void FinishRun(int runId)
+    {
+        Interlocked.Exchange(ref _busy, 0);
+        if (Volatile.Read(ref _runId) == runId)
+            ReleaseProjection();
     }
 
     private void Accept(AcousticReturn result, bool speakerTap)
