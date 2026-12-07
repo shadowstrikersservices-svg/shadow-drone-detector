@@ -9,6 +9,9 @@ public static class LinuxAudio
     public static IAcousticDuplex Open()
     {
         PrepareRuntime();
+        if (AlsaDuplex.PreferUsbCapture())
+            return new AlsaDuplex();
+
         if (TryPulse())
             return new PulseDuplex();
 

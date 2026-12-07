@@ -13,25 +13,37 @@ public sealed class AlsaDuplex : IAcousticDuplex
     private const int Float32Le = 14;
     private const int Interleaved = 3;
 
-    private static string _device = "default";
+    private static string _capture = "default";
+    private static string _playback = "default";
+
+    /// <summary>
+    /// A USB microphone is the capture path on boards whose built-in codec can only play.
+    /// </summary>
+    public static bool PreferUsbCapture()
+    {
+        var capture = FirstCapture(usbOnly: true);
+        if (capture == null)
+            return false;
+
+        _capture = capture;
+        _playback = FirstPlayback(except: capture) ?? "default";
+        Console.Error.WriteLine($"Audio: USB mic {_capture}, speaker {_playback}");
+        return true;
+    }
 
     public static bool Available()
     {
-        foreach (var name in new[] { "default", "sysdefault", "plughw:0,0", "hw:0,0" })
-        {
-            try
-            {
-                var handle = Open(Capture, name);
-                Close(handle);
-                _device = name;
-                return true;
-            }
-            catch (Exception)
-            {
-            }
-        }
+        if (CanOpen(Capture, _capture) && _capture != "default")
+            return true;
 
-        return false;
+        var capture = FirstCapture(usbOnly: false);
+        if (capture == null)
+            return false;
+
+        _capture = capture;
+        _playback = FirstPlayback(except: capture) ?? FirstPlayback(except: null) ?? "default";
+        Console.Error.WriteLine($"Audio: mic {_capture}, speaker {_playback}");
+        return true;
     }
 
     public async Task<CapturePair> ProbeAsync(
@@ -40,8 +52,8 @@ public sealed class AlsaDuplex : IAcousticDuplex
         CancellationToken cancellationToken)
     {
         var pulseCopy = pulse.ToArray();
-        var mic = Open(Capture, _device);
-        var player = Open(Playback, _device);
+        var mic = Open(Capture, _capture);
+        var player = Open(Playback, _playback);
         var micSamples = new SampleBuffer();
         using var stop = new CancellationTokenSource();
         var read = Task.Run(() => ReadLoop(mic, micSamples, stop.Token), CancellationToken.None);
@@ -72,7 +84,7 @@ public sealed class AlsaDuplex : IAcousticDuplex
         int frameSamples,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var mic = Open(Capture, _device);
+        var mic = Open(Capture, _capture);
         var micSamples = new SampleBuffer();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var read = Task.Run(() => ReadLoop(mic, micSamples, stop.Token), CancellationToken.None);
@@ -154,6 +166,90 @@ public sealed class AlsaDuplex : IAcousticDuplex
             }
 
             offset += (int)written;
+        }
+    }
+
+    private readonly record struct SoundCard(int Index, bool Usb);
+
+    private static string? FirstCapture(bool usbOnly)
+    {
+        foreach (var card in ReadCards())
+        {
+            if (usbOnly && !card.Usb)
+                continue;
+            var name = $"plughw:{card.Index},0";
+            if (CanOpen(Capture, name))
+                return name;
+        }
+
+        if (usbOnly)
+            return null;
+
+        foreach (var name in new[] { "default", "sysdefault" })
+        {
+            if (CanOpen(Capture, name))
+                return name;
+        }
+
+        return null;
+    }
+
+    private static string? FirstPlayback(string? except)
+    {
+        foreach (var card in ReadCards())
+        {
+            var name = $"plughw:{card.Index},0";
+            if (name == except || card.Usb)
+                continue;
+            if (CanOpen(Playback, name))
+                return name;
+        }
+
+        foreach (var name in new[] { "default", "sysdefault" })
+        {
+            if (name != except && CanOpen(Playback, name))
+                return name;
+        }
+
+        return null;
+    }
+
+    private static bool CanOpen(int stream, string device)
+    {
+        try
+        {
+            Close(Open(stream, device));
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<SoundCard> ReadCards()
+    {
+        var path = "/proc/asound/cards";
+        if (!File.Exists(path))
+        {
+            for (var index = 0; index < 6; index++)
+                yield return new SoundCard(index, index > 0);
+            yield break;
+        }
+
+        foreach (var line in File.ReadAllLines(path))
+        {
+            var trimmed = line.TrimStart();
+            if (trimmed.Length == 0 || !char.IsDigit(trimmed[0]))
+                continue;
+
+            var end = 1;
+            while (end < trimmed.Length && char.IsDigit(trimmed[end]))
+                end++;
+            if (!int.TryParse(trimmed[..end], out var index))
+                continue;
+
+            yield return new SoundCard(index, line.Contains("USB", StringComparison.OrdinalIgnoreCase));
         }
     }
 

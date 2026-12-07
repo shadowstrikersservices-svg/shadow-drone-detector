@@ -98,6 +98,8 @@ fi
 if [ -e /dev/fb0 ]; then
   chmod 666 /dev/fb0 2>/dev/null || true
 fi
+# The built-in codec can play the chirp. A USB microphone is the capture path.
+modprobe snd-usb-audio 2>/dev/null || true
 
 # KNULLI only lists scripts that sit directly in /userdata/roms/ports.
 KNULLI_PORTS="/userdata/roms/ports"
