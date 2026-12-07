@@ -115,6 +115,17 @@ public sealed class PulseDuplex : IAcousticDuplex
         }
     }
 
+    public static bool Available()
+    {
+        var spec = Spec();
+        var handle = SimpleNew(IntPtr.Zero, "shadow-detector", Record, null, "shadow-detector-open", ref spec, IntPtr.Zero, IntPtr.Zero, out _);
+        if (handle == IntPtr.Zero)
+            return false;
+
+        SimpleFree(handle);
+        return true;
+    }
+
     private static PaSampleSpec Spec() => new()
     {
         Format = Float32Le,
@@ -211,7 +222,7 @@ public sealed class PulseDuplex : IAcousticDuplex
     [DllImport("libpulse-simple.so.0", EntryPoint = "pa_simple_free")]
     private static extern void SimpleFree(IntPtr stream);
 
-    [DllImport("libpulse-simple.so.0", EntryPoint = "pa_simple_strerror")]
+    [DllImport("libpulse.so.0", EntryPoint = "pa_strerror")]
     private static extern IntPtr SimpleStrerror(int error);
 
     [StructLayout(LayoutKind.Sequential)]

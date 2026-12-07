@@ -11,8 +11,31 @@ public sealed class AcousticSensor
     public const int ProbeRecordMilliseconds = 1500;
 
     private const float ListenMatchThreshold = 0.45f;
-    private const float PulseMatchThreshold = 0.5f;
-    private const float EchoMatchThreshold = 0.5f;
+
+    /// <summary>
+    /// 0 is strict, 1 is open. The mic jack gain is left alone. Mid is the same echo floor as before.
+    /// </summary>
+    public double EchoSensitivity { get; set; } = 0.55;
+
+    public float EchoMatchFloor =>
+        (float)(0.85 - Math.Clamp(EchoSensitivity, 0, 1) * 0.64);
+
+    /// <summary>
+    /// Slider position for a chirp every 3 seconds. 0 is 6.0 s, 1 is 1.6 s.
+    /// </summary>
+    public const double DefaultPingSpeed = (6000d - 3000d) / 4400d;
+
+    public static TimeSpan PingInterval(double speed)
+    {
+        double span = Math.Clamp(speed, 0, 1);
+        return TimeSpan.FromMilliseconds(6000 - span * 4400);
+    }
+
+    public static int SweepMilliseconds(double speed)
+    {
+        double span = Math.Clamp(speed, 0, 1);
+        return (int)Math.Round(7000 - span * 5400);
+    }
     private const int MaxDirectPathMs = 5;
     private const int GuardMs = 2;
     private const int MaxLoopbackLagMs = 80;
@@ -79,7 +102,9 @@ public sealed class AcousticSensor
     {
         var residual = mic.ToArray();
         int onset = Correlation.FindPattern(loopback, pulse, out float pulseScore);
-        if (pulse.Length == 0 || pulseScore < PulseMatchThreshold)
+        float echoFloor = EchoMatchFloor;
+        float pulseFloor = Math.Max(echoFloor, 0.30f);
+        if (pulse.Length == 0 || pulseScore < pulseFloor)
         {
             return new AcousticReturn
             {
@@ -110,14 +135,14 @@ public sealed class AcousticSensor
             var tail = residual.AsSpan(searchStart);
             int relative = Correlation.FindPattern(tail, pulse, out float echoScore);
             int echoIndex = searchStart + relative;
-            if (echoScore >= EchoMatchThreshold)
+            if (echoScore >= echoFloor)
             {
                 var window = residual.AsSpan(echoIndex, pulse.Length);
                 float peak = 0;
                 for (int i = 0; i < window.Length; i++)
                     peak = Math.Max(peak, Math.Abs(window[i]));
 
-                if (peak > 1e-4f)
+                if (peak > PeakFloor)
                 {
                     echoDetected = true;
                     echoDelayMs = (echoIndex - onset) * 1000.0 / SampleRate;
@@ -140,5 +165,14 @@ public sealed class AcousticSensor
             EchoDetected = echoDetected,
             RangeMeters = rangeMeters
         };
+    }
+
+    private float PeakFloor
+    {
+        get
+        {
+            double open = Math.Clamp(EchoSensitivity, 0, 1);
+            return (float)(0.0016 * Math.Pow(10, -open * 2.2));
+        }
     }
 }

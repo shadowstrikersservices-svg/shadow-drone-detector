@@ -11,6 +11,9 @@ public sealed class AcousticSession
         _duplex = duplex;
     }
 
+    public void SetEchoSensitivity(double sensitivity) =>
+        _sensor.EchoSensitivity = Math.Clamp(sensitivity, 0, 1);
+
     public async Task<AcousticReturn> ProbeAsync(CancellationToken cancellationToken = default)
     {
         var pulse = _sensor.CreatePulse();

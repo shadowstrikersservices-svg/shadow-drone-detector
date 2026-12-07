@@ -87,10 +87,10 @@
   <header>
     <div class="brand">SHADOW STRIKER SERVICES INCORPORATED</div>
     <h1>Identifier node</h1>
-    <p class="sub">One 4D box radar. X and Y are the decimal board, 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading: 0.40 is the ping, 1.00 is a pin. Model pictures keep their own color. The file on disk stays ciphertext.</p>
+    <p class="sub">One 5D box radar. X and Y are the decimal matrix, 0.0 to 1.1. Z is the space: sea on the floor, ground in the middle, air on top. W is the reading: 0.40 is the ping, 1.00 is a pin. V is the turn of the matrix. Identifier models and their cells stay off this box. The file on disk stays ciphertext.</p>
   </header>
   <section class="radar-box">
-    <div class="box-label">4D BOX · X · Y · Z SPACE · W READING</div>
+    <div class="box-label">5D BOX · X · Y · Z SPACE · W READING · V TURN</div>
     <canvas id="radar" width="1100" height="760"></canvas>
     <p class="meta" id="board-meta"></p>
   </section>
@@ -124,27 +124,24 @@
       return Math.abs(value - Math.round(value)) < 0.05 ? value.toFixed(0) + " m" : value.toFixed(1) + " m";
     }
 
-    function spaceWord(domain) {
-      if (domain === "land") return "GROUND";
-      if (domain === "sea") return "SEA";
-      return "AIR";
-    }
-
-    function spaceZ(domain) {
-      if (domain === "sea") return 0.16;
-      if (domain === "land") return 0.5;
-      return 0.84;
-    }
-
     function draw(now) {
       if (!picture) return;
-      const scale = 270;
-      const ox = canvas.width * 0.42;
+      const scale = 300;
+      const ox = canvas.width * 0.5;
       const oy = canvas.height * 0.62;
-      const project = (x, y, z) => [
-        ox + (x - y) * 0.8660254 * scale,
-        oy + (x + y) * 0.5 * scale - z * scale
-      ];
+      const turn = ((now / 16000) % 1) * Math.PI * 2;
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      const project = (x, y, z) => {
+        const dx = x - 0.5;
+        const dy = y - 0.5;
+        const xr = 0.5 + dx * cos - dy * sin;
+        const yr = 0.5 + dx * sin + dy * cos;
+        return [
+          ox + (xr - yr) * 0.8660254 * scale,
+          oy + (xr + yr) * 0.5 * scale - z * scale
+        ];
+      };
       const line = (a, b, color, width) => {
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
@@ -190,6 +187,15 @@
           ctx.fillText(dec, yl[0], yl[1]);
         }
       }
+      for (let n = 0; n <= 11; n += 2) {
+        const t = n / 11;
+        line(project(t, 0, 0), project(t, 0, 1), "rgba(184,184,184,0.22)", 1);
+        line(project(0, t, 0), project(0, t, 1), "rgba(184,184,184,0.22)", 1);
+        line(project(t, 1, 0), project(t, 1, 1), "rgba(184,184,184,0.22)", 1);
+        line(project(1, t, 0), project(1, t, 1), "rgba(184,184,184,0.22)", 1);
+        line(project(t, 0, 1), project(t, 1, 1), "rgba(184,184,184,0.22)", 1);
+        line(project(0, t, 1), project(1, t, 1), "rgba(184,184,184,0.22)", 1);
+      }
       [["SEA", 0.16], ["GROUND", 0.5], ["AIR", 0.84]].forEach(([name, z]) => {
         line(project(0, 0, z), project(1, 0, z), "rgba(225,6,0,0.22)", 1);
         line(project(1, 0, z), project(1, 1, z), "rgba(225,6,0,0.22)", 1);
@@ -223,33 +229,14 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
       const angle = ((now / 4000) % 1) * Math.PI * 2;
-      line(project(0.5, 0.5, 0), project(0.5 + Math.sin(angle) * 0.5, 0.5 - Math.cos(angle) * 0.5, 0), "#f2f2f2", 1.5);
-      line(
-        project(0.5 + Math.sin(angle) * 0.5, 0.5 - Math.cos(angle) * 0.5, 0),
-        project(0.5 + Math.sin(angle) * 0.5, 0.5 - Math.cos(angle) * 0.5, 1),
-        "rgba(242,242,242,0.7)",
-        1
-      );
-      const railX = ox + scale * 1.15;
-      entries.forEach((entry, index) => {
-        const x = (entry.cellColumn + 0.5) / 12;
-        const y = (entry.cellRow + 0.5) / 12;
-        const z = spaceZ(entry.domain);
-        const spot = project(x, y, z);
-        const labelY = oy - scale * 0.95 + index * 22;
-        line(project(x, y, 0.02), spot, "rgba(242,242,242,0.35)", 1);
-        line(spot, [railX - 10, labelY], "rgba(184,184,184,0.4)", 1);
-        ctx.fillStyle = entry.pinned ? "#e10600" : "#f2f2f2";
-        ctx.beginPath();
-        ctx.arc(spot[0], spot[1], entry.pinned ? 5 : 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.font = "600 13px Segoe UI, sans-serif";
-        const reading = entry.pinned ? "1.00" : "0.62";
-        ctx.fillText(entry.mark + " " + spaceWord(entry.domain) + "  " + reading, railX, labelY);
-      });
+      const vx = 0.5 + Math.sin(angle) * 0.5;
+      const vy = 0.5 - Math.cos(angle) * 0.5;
+      line(project(0.5, 0.5, 0), project(vx, vy, 0), "#f2f2f2", 1.5);
+      line(project(vx, vy, 0), project(vx, vy, 1), "rgba(242,242,242,0.7)", 1);
+      line(project(vx, vy, 1), project(0.5, 0.5, 1), "rgba(242,242,242,0.45)", 1);
+      const vName = project(vx, vy, 1);
+      ctx.fillStyle = "#f2f2f2";
+      ctx.fillText("V", vName[0] + 10, vName[1]);
       requestAnimationFrame(draw);
     }
 
@@ -269,7 +256,7 @@
         const rows = [
           ["Kind", entry.kind + " · " + entry.domain + (entry.military ? " · military" : "")],
           ["Size", entry.wingspanMeters.toFixed(2) + " m · " + entry.sizeClass + " · " + entry.rotors + " rotors"],
-          ["Range", meters(entry.rangeMeters) + " · cell " + entry.cellColumn + "," + entry.cellRow],
+          ["Range", meters(entry.rangeMeters)],
           ["Signal", entry.signal + " dBm"],
           ["Fix", entry.pinned ? "Pinned" : "Radio only"],
           ["Radio", entry.apId],
@@ -306,7 +293,7 @@
       entries = picture.entries;
       const echo = picture.echoLevelDbfs + " dBFS at " + meters(picture.echoRangeMeters);
       document.querySelector("#board-meta").innerHTML =
-        "4D box · X Y · Z sea, ground, air · W reading · " +
+        "5D box · X Y matrix · Z sea, ground, air · W reading · V turn · " +
         entries.length + " identifiers · sample echo " + echo +
         " · Wi-Fi hidden " + picture.hiddenWifi +
         " · portals hidden " + picture.hiddenPortals +

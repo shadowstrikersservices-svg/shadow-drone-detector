@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(TargetFramework)' == 'net8.0-windows'">WinExe</OutputType>
     <UseWindowsForms Condition="'$(TargetFramework)' == 'net8.0-windows'">true</UseWindowsForms>
     <TargetFrameworks>net8.0;net8.0-windows</TargetFrameworks>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -17,5 +18,13 @@
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
     <ProjectReference Include="..\Shadow.Wasapi\Shadow.Wasapi.csproj" />
+    <EmbeddedResource Include="..\..\identifiers\images\mavic.jpg" LogicalName="images.mavic.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\mesh.jpg" LogicalName="images.mesh.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\balloon.jpg" LogicalName="images.balloon.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\cessna.jpg" LogicalName="images.cessna.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\f16.jpg" LogicalName="images.f16.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\hmmwv.jpg" LogicalName="images.hmmwv.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\boat.jpg" LogicalName="images.boat.jpg" />
+    <EmbeddedResource Include="..\..\identifiers\images\sub.jpg" LogicalName="images.sub.jpg" />
   </ItemGroup>
 </Project>

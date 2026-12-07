@@ -152,6 +152,30 @@ public class AcousticTests
         Assert.True(Rms(listen.Residual) < 1e-4f);
     }
 
+    [Fact]
+    public void SensitivityOpensTheEchoFloorAndSpeedSetsThePingGap()
+    {
+        _sensor.EchoSensitivity = 0;
+        Assert.InRange(_sensor.EchoMatchFloor, 0.84f, 0.86f);
+        _sensor.EchoSensitivity = 1;
+        Assert.InRange(_sensor.EchoMatchFloor, 0.20f, 0.22f);
+        _sensor.EchoSensitivity = 0.55;
+        Assert.InRange(_sensor.EchoMatchFloor, 0.49f, 0.51f);
+
+        Assert.Equal(6, AcousticSensor.PingInterval(0).TotalSeconds, precision: 2);
+        Assert.Equal(1.6, AcousticSensor.PingInterval(1).TotalSeconds, precision: 2);
+        Assert.Equal(3, AcousticSensor.PingInterval(AcousticSensor.DefaultPingSpeed).TotalSeconds, precision: 3);
+
+        var pulse = _sensor.CreatePulse();
+        var (mic, loopback, _) = Recording(pulse, directScale: 0.8f, echoScale: 0.25f);
+        _sensor.EchoSensitivity = 0;
+        Assert.True(_sensor.ProcessProbe(mic, loopback, pulse).EchoDetected);
+        _sensor.EchoSensitivity = 1;
+        Assert.True(_sensor.ProcessProbe(mic, loopback, pulse).EchoDetected);
+        var (quietMic, quietLoop, _) = Recording(pulse, directScale: 0.8f, echoScale: 0f);
+        Assert.False(_sensor.ProcessProbe(quietMic, quietLoop, pulse).EchoDetected);
+    }
+
     private static (float[] Mic, float[] Loopback, int Onset) Recording(float[] pulse, float directScale, float echoScale)
     {
         int length = Ms(250);
@@ -249,5 +273,31 @@ public class AcousticTests
                 await Task.Yield();
             }
         }
+    }
+}
+
+public class LocalAreaTextTests
+{
+    [Fact]
+    public void PlaceWeatherAndEventsReadTheLocalArea()
+    {
+        var place = LocalAreaText.Place(
+            """{"success":true,"city":"Chicago","region":"Illinois","latitude":41.88,"longitude":-87.63}""");
+        Assert.NotNull(place);
+        Assert.Equal("Chicago, Illinois", place.Value.Name);
+        Assert.Equal(41.88, place.Value.Latitude, precision: 2);
+
+        Assert.Equal(
+            "42°F  cloudy  wind 9 mph",
+            LocalAreaText.Weather(
+                """{"current":{"temperature_2m":41.6,"weather_code":2,"wind_speed_10m":9.2}}"""));
+        Assert.Equal(
+            "Wind Advisory",
+            LocalAreaText.Events(
+                """{"features":[{"properties":{"event":"Wind Advisory","headline":"Wind Advisory issued"}}]}"""));
+        Assert.Equal(
+            "No listed events for this area",
+            LocalAreaText.Events("""{"features":[]}"""));
+        Assert.Contains("latitude=41.88", LocalAreaText.ForecastUrl(41.88, -87.63));
     }
 }
