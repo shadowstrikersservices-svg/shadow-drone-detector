@@ -9,6 +9,8 @@ namespace Shadow.Detector;
 static class FbScreen
 {
     const int FbGetVar = 0x4600;
+    const int FbGetFix = 0x4602;
+    const int FbPan = 0x4606;
 
     public static bool Run(Func<CancellationToken, Task> session, CancellationTokenSource cancel)
     {
@@ -27,18 +29,24 @@ static class FbScreen
         }
 
         if (fd < 0)
+        {
+            Console.Error.WriteLine("Framebuffer open failed, errno " + Marshal.GetLastWin32Error());
             return false;
+        }
 
-        var info = new byte[160];
+        var info = new byte[256];
         if (ioctl(fd, FbGetVar, info) != 0)
         {
             close(fd);
+            Console.Error.WriteLine("Framebuffer var read failed, errno " + Marshal.GetLastWin32Error());
             return false;
         }
 
         var xres = BitConverter.ToUInt32(info, 0);
         var yres = BitConverter.ToUInt32(info, 4);
         var xvirt = BitConverter.ToUInt32(info, 8);
+        var yvirt = BitConverter.ToUInt32(info, 12);
+        var yoffset = BitConverter.ToUInt32(info, 20);
         var bpp = BitConverter.ToUInt32(info, 24);
         if (xres < 64 || yres < 64 || (bpp != 16 && bpp != 32))
         {
@@ -47,8 +55,29 @@ static class FbScreen
             return false;
         }
 
+        if (yvirt < yres)
+            yvirt = yres;
+
+        // The H700 panel is 640x480 with a 640x960 buffer. EmulationStation
+        // often leaves the visible page on the second half, so the first
+        // page stays off-screen. Show page 0 and also paint the old page.
+        BitConverter.GetBytes(0u).CopyTo(info, 16);
+        BitConverter.GetBytes(0u).CopyTo(info, 20);
+        BitConverter.GetBytes(0u).CopyTo(info, 84);
+        if (ioctl(fd, FbPan, info) != 0)
+            Console.Error.WriteLine("Framebuffer pan failed, errno " + Marshal.GetLastWin32Error());
+
         var pitch = (int)(Math.Max(xvirt, xres) * (bpp / 8));
-        var mapLength = pitch * (int)yres;
+        var fix = new byte[256];
+        if (ioctl(fd, FbGetFix, fix) == 0)
+        {
+            var line = BitConverter.ToUInt32(fix, 48);
+            if (line >= xres * (bpp / 8) && line <= 16384)
+                pitch = (int)line;
+        }
+
+        var pages = (int)yvirt;
+        var mapLength = pitch * pages;
         var map = mmap(IntPtr.Zero, (nuint)mapLength, 3, 1, fd, 0);
         if (map == new IntPtr(-1) || map == IntPtr.Zero)
         {
@@ -57,11 +86,13 @@ static class FbScreen
             return false;
         }
 
-        Console.Error.WriteLine($"Panel: /dev/fb0 {xres}x{yres} {bpp}bpp");
+        Console.Error.WriteLine($"Panel: /dev/fb0 {xres}x{yres} virtual {xvirt}x{yvirt} offset {yoffset} pitch {pitch} {bpp}bpp");
         Start(session, cancel.Token);
         while (!cancel.IsCancellationRequested)
         {
-            Blit(map, pitch, (int)xres, (int)yres, (int)bpp);
+            Blit(map, pitch, (int)xres, (int)bpp, 0);
+            if (pages >= PanelImage.Height * 2)
+                Blit(map, pitch, (int)xres, (int)bpp, PanelImage.Height);
             Thread.Sleep(33);
         }
 
@@ -92,17 +123,17 @@ static class FbScreen
         }, cancel);
     }
 
-    static void Blit(IntPtr map, int pitch, int width, int height, int bpp)
+    static void Blit(IntPtr map, int pitch, int width, int bpp, int top)
     {
         var src = PanelImage.Render();
         var rowBytes = Math.Min(width, PanelImage.Width);
-        var rows = Math.Min(height, PanelImage.Height);
+        var rows = PanelImage.Height;
         for (var y = 0; y < rows; y++)
         {
             for (var x = 0; x < rowBytes; x++)
             {
                 var s = (y * PanelImage.Width + x) * 4;
-                var d = y * pitch + x * (bpp / 8);
+                var d = (top + y) * pitch + x * (bpp / 8);
                 if (bpp == 32)
                 {
                     Marshal.WriteByte(map, d, src[s]);

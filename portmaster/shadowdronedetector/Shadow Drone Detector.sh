@@ -86,11 +86,30 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$CONFDIR"
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 export HOME="${HOME:-/userdata/system}"
-# RG35XX+ panel is 640x480. Knulli hands the screen to kmsdrm after EmulationStation steps aside.
-if [ -z "$SDL_VIDEODRIVER" ]; then
-  export SDL_VIDEODRIVER=kmsdrm
+# This KNULLI kernel has /dev/fb0 and no /dev/dri. Forcing kmsdrm leaves the panel blank.
+if [ -e /dev/dri/card0 ] || [ -e /dev/dri/card1 ]; then
+  if [ -z "$SDL_VIDEODRIVER" ]; then
+    export SDL_VIDEODRIVER=kmsdrm
+  fi
+  export SDL_VIDEO_KMSDRM_DEV_INDEX="${SDL_VIDEO_KMSDRM_DEV_INDEX:-0}"
+else
+  unset SDL_VIDEODRIVER
 fi
-export SDL_VIDEO_KMSDRM_DEV_INDEX="${SDL_VIDEO_KMSDRM_DEV_INDEX:-0}"
+if [ -e /dev/fb0 ]; then
+  chmod 666 /dev/fb0 2>/dev/null || true
+fi
+
+# KNULLI only lists scripts that sit directly in /userdata/roms/ports.
+KNULLI_PORTS="/userdata/roms/ports"
+if [ -d "$KNULLI_PORTS" ] && [ "$PORTS_DIR" != "$KNULLI_PORTS" ]; then
+  cp -f "$SOURCE" "$KNULLI_PORTS/Shadow Drone Detector.sh"
+  chmod +x "$KNULLI_PORTS/Shadow Drone Detector.sh"
+  if [ -n "$BIN" ]; then
+    cp -f "$BIN" "$KNULLI_PORTS/shadow-detector.aarch64"
+    chmod +x "$KNULLI_PORTS/shadow-detector.aarch64"
+  fi
+  echo "Installed launcher into $KNULLI_PORTS"
+fi
 
 $ESUDO chmod +x "$BIN"
 
